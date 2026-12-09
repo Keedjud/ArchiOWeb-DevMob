@@ -127,9 +127,9 @@ paths:
 
         **Side effects** (applied together with the deletion):
         - The user is removed from every group they belong to
-          (their id is removed from the group's `users` list).
-        - Every enmity involving the user is deleted
-          (whether they are `userId1` or `userId2`).
+          (they no longer appear in the group's members).
+        - Every enmity link involving the user is deleted
+          (whether they are `user1` or `user2`).
         - Every bomb owned by the user is deleted.
       operationId: deleteUserById
       security:
@@ -259,7 +259,7 @@ paths:
       description: >
         Returns all existing groups (id and name only). No authentication
         required. If the `user` query parameter is provided, only the groups
-        containing this user are returned. If the user given in `user`, `victim` or `target`
+        containing this user are returned. If the user given in `user`
         does not exist, the response is 404.
       operationId: getGroups
       security: []
@@ -283,7 +283,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: The user given in `user`, `victim` or `target` does not exist
+          description: The user given in `user` does not exist
           content:
             application/json:
               schema:
@@ -844,7 +844,7 @@ paths:
 
         On success, the exclusion is returned. It is not deleted
         automatically when the last vote is removed (see the discussion
-        on `DELETE /exclusion/{exclusionId}`).
+        on `DELETE /exclusions/{exclusionId}`).
       operationId: removeExclusionVote
       security:
         - bearerAuth: []
@@ -958,10 +958,10 @@ paths:
               example:
                 id: 5
                 user1:
-                  id: 42
+                  userId: 42
                   username: marie
                 user2:
-                  id: 45
+                  userId: 45
                   username: bob
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -1581,18 +1581,10 @@ components:
         votes:
           type: array
           items:
-            $ref: '#/components/schemas/Voter'
+            $ref: '#/components/schemas/UserRef'
         createdAt:
           type: string
           format: date-time
-    Voter:
-      type: object
-      required: [userId, username]
-      properties:
-        userId:
-          type: integer
-        username:
-          type: string
     GroupMemberAdd:
       type: object
       required: [userId]
@@ -1641,9 +1633,9 @@ components:
           type: integer
           readOnly: true
         user1:
-          $ref: '#/components/schemas/UserSummary'
+          $ref: '#/components/schemas/UserRef'
         user2:
-          $ref: '#/components/schemas/UserSummary'
+          $ref: '#/components/schemas/UserRef'
     UserRef:
       type: object
       required: [userId, username]
