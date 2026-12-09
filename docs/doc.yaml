@@ -1107,9 +1107,9 @@ paths:
         optionally a photo file and a target group. The owner is the user
         identified by the JWT. On success, the bomb is returned.
 
-        The `targets` of the bomb are:
-        - the members of the target group, if `groupId` is given;
-        - otherwise, all the enemies of the owner.
+        The `targets` of the bomb are computed on every read:
+        - the current members of the target group, if `groupId` is given;
+        - otherwise, all the current enemies of the owner.
 
         If `groupId` is given, the JWT must belong to a member of this
         group, otherwise 403 (`NOT_A_MEMBER`).
@@ -1124,7 +1124,7 @@ paths:
               $ref: '#/components/schemas/BombCreate'
             encoding:
               photo:
-                contentType: image/png, image/jpeg
+                contentType: image/png, image/apng, image/jpeg, image/gif, image/webp, image/avif, image/bmp, image/heic
       responses:
         '201':
           description: Bomb created
@@ -1188,10 +1188,17 @@ paths:
         The body is multipart; only the fields that are sent are changed.
         Only possible while the bomb is not placed (and therefore has not
         exploded). The JWT must belong to the owner of the bomb.
-        If `groupId` is given, the targets are recomputed from this group
+        If `groupId` is given, the targets are computed from this group
         (see `POST /bombs`).
 
+        Removing data:
+        - `removePhoto=true` removes the photo.
+        - `removeGroup=true` removes the target group: the targets become
+          all the enemies of the owner.
+
         Errors:
+        - 400: `photo` and `removePhoto=true` are sent together, or
+          `groupId` and `removeGroup=true` are sent together.
         - 403 (`NOT_OWNER`): the JWT is not the owner.
         - 403 (`NOT_A_MEMBER`): `groupId` is given and the JWT is not a
           member of this group.
@@ -1207,7 +1214,7 @@ paths:
               $ref: '#/components/schemas/BombUpdate'
             encoding:
               photo:
-                contentType: image/png, image/jpeg
+                contentType: image/png, image/apng, image/jpeg, image/gif, image/webp, image/avif, image/bmp, image/heic
       responses:
         '200':
           description: Bomb updated
@@ -1675,8 +1682,10 @@ components:
         targets:
           type: array
           description: >
-            Users targeted by the bomb: the members of the target group,
-            or all the enemies of the owner if there is no target group.
+            Users targeted by the bomb, computed on every read: the current
+            members of the target group, or the current enemies of the
+            owner if there is no target group. The list can therefore
+            change over time.
           items:
             $ref: '#/components/schemas/UserRef'
         owner:
@@ -1719,7 +1728,9 @@ components:
         photo:
           type: string
           format: binary
-          description: Optional. Image file.
+          description: >
+            Optional. Image file. Accepted formats: PNG, APNG, JPEG, GIF,
+            WebP, AVIF, BMP, HEIC. Another format results in 400.
         groupId:
           type: integer
           description: >
@@ -1734,10 +1745,24 @@ components:
         photo:
           type: string
           format: binary
-          description: Image file that replaces the current photo
+          description: >
+            Image file that replaces the current photo. Cannot be combined
+            with `removePhoto`.
+        removePhoto:
+          type: boolean
+          default: false
+          description: Set to `true` to remove the current photo.
         groupId:
           type: integer
-          description: Id of the new target group
+          description: >
+            Id of the new target group. Cannot be combined with
+            `removeGroup`.
+        removeGroup:
+          type: boolean
+          default: false
+          description: >
+            Set to `true` to remove the target group. The targets then
+            become all the enemies of the owner.
     BombPlace:
       type: object
       required: [location]
