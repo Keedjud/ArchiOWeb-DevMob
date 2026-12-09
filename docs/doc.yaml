@@ -580,6 +580,10 @@ paths:
         2. the JWT matches this `userId` (the user leaves the group).
 
         **Side effects:**
+        - The exclusions of this group targeting the removed member are
+          deleted.
+        - The votes of the removed member in the exclusions of this group
+          are deleted.
         - The bombs placed by this member that target this group are
           deleted.
           **To be discussed with the team:** confirm this behavior.
@@ -621,6 +625,259 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /exclusions:
+    post:
+      tags: [Exclusions]
+      summary: Create an exclusion
+      description: |
+        Creates an exclusion targeting a user in a group. The id from
+        the JWT is automatically added to the votes. On success, the
+        exclusion is returned.
+
+        Rules:
+        - The JWT must belong to a member of the group, otherwise 403
+          (`NOT_A_MEMBER`).
+        - The targeted user must be a member of the group, otherwise
+          422 (`TARGET_NOT_A_MEMBER`).
+        - Only one exclusion can exist for a given user in a given
+          group, otherwise 409 (`EXCLUSION_ALREADY_EXISTS`).
+      operationId: createExclusion
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExclusionCreate'
+            example:
+              groupId: 7
+              userId: 45
+      responses:
+        '201':
+          description: Exclusion created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExclusionDetail'
+              example:
+                id: 3
+                groupId: 7
+                userId: 45
+                username: bob
+                votes:
+                  - userId: 42
+                    username: marie
+                createdAt: '2026-12-09T11:13:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          description: The group or the targeted user does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: An exclusion already targets this user in this group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: EXCLUSION_ALREADY_EXISTS
+                message: This user is already targeted by an exclusion in this group
+        '422':
+          description: The targeted user is not a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: TARGET_NOT_A_MEMBER
+                message: The targeted user must be a member of the group
+
+  /exclusions/{exclusionId}:
+    parameters:
+      - name: exclusionId
+        in: path
+        required: true
+        description: Id of the exclusion
+        schema:
+          type: integer
+        example: 3
+
+    delete:
+      tags: [Exclusions]
+      summary: Delete an exclusion
+      description: |
+        Deletes the exclusion. An exclusion that still has voters
+        cannot be deleted, otherwise the response is 409
+        (`VOTERS_REMAINING`).
+
+        **To be discussed with the team:** the automatic or manual
+        deletion of exclusions is not defined yet. Open questions:
+        - a deadline after which an exclusion expires;
+        - automatic deletion when there are no voters left;
+        - deletion by the user who initiated the exclusion.
+      operationId: deleteExclusionById
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Exclusion deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The exclusion still has voters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: VOTERS_REMAINING
+                message: An exclusion with voters cannot be deleted
+
+  /exclusions/{exclusionId}/votes:
+    parameters:
+      - name: exclusionId
+        in: path
+        required: true
+        description: Id of the exclusion
+        schema:
+          type: integer
+        example: 3
+
+    post:
+      tags: [Exclusions]
+      summary: Vote in an exclusion
+      description: |
+        Adds the vote of the user identified by the JWT. No request body.
+        The JWT must belong to a member of the exclusion's group, and
+        the user must not have voted already. On success, the exclusion
+        is returned.
+      operationId: addExclusionVote
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Vote added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExclusionDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The user has already voted in this exclusion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ALREADY_VOTED
+                message: You have already voted in this exclusion
+
+  /exclusions/{exclusionId}/votes/{userId}:
+    parameters:
+      - name: exclusionId
+        in: path
+        required: true
+        description: Id of the exclusion
+        schema:
+          type: integer
+        example: 3
+      - name: userId
+        in: path
+        required: true
+        description: Id of the voter. Must match the id in the JWT.
+        schema:
+          type: integer
+        example: 42
+
+    delete:
+      tags: [Exclusions]
+      summary: Remove your vote from an exclusion
+      description: |
+        Removes the vote of the user. Three rules apply:
+        1. `userId` must match the id in the JWT, otherwise 403
+           (`USER_MISMATCH`).
+        2. The user must be a member of the exclusion's group, otherwise
+           403 (`NOT_A_MEMBER`).
+        3. The user must be in the list of voters, otherwise 404
+           (`NOT_A_VOTER`).
+
+        On success, the exclusion is returned. It is not deleted
+        automatically when the last vote is removed (see the discussion
+        on `DELETE /exclusion/{exclusionId}`).
+      operationId: removeExclusionVote
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Vote removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExclusionDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The removal is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                userMismatch:
+                  summary: userId does not match the JWT
+                  value:
+                    code: USER_MISMATCH
+                    message: You can only remove your own vote
+                notAMember:
+                  summary: The user is not a member of the group
+                  value:
+                    code: NOT_A_MEMBER
+                    message: Only a member of the group can do this
+        '404':
+          description: The exclusion does not exist, or the user has not voted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_VOTER
+                message: This user has not voted in this exclusion
 
 components:
   securitySchemes:
@@ -793,6 +1050,17 @@ components:
         userId:
           type: integer
           description: Id of the user to add to the group
+    ExclusionCreate:
+      type: object
+      required: [groupId, userId]
+      additionalProperties: false
+      properties:
+        groupId:
+          type: integer
+          description: Id of the group concerned by the exclusion
+        userId:
+          type: integer
+          description: Id of the user targeted by the exclusion
 
   responses:
     BadRequest:
