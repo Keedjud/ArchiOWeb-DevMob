@@ -367,7 +367,9 @@ paths:
         Returns the id and name of the group.
 
         **To be discussed with the team:** what this request returns
-        is not final.
+        is not final. Does it add the members and exclusions as api
+        link or doesn't it include them at all (as it is now).
+        Anyway it's quite useless without the parameter
 
         Use the `include` query parameter to embed related data:
         - `members`: adds the list of members (id and username).
@@ -592,8 +594,7 @@ paths:
         - The votes of the removed member in the exclusions of this group
           are deleted.
         - The bombs placed by this member that target this group are
-          deleted.
-          **To be discussed with the team:** confirm this behavior.
+          deleted. **To be discussed with the team:** confirm this behavior.
         - If the group then has fewer than 3 members, it is automatically
           deleted (see the 204 response and the side effects of
           `DELETE /groups/{groupId}`).
