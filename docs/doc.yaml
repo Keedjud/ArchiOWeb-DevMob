@@ -403,30 +403,12 @@ paths:
 
     put:
       tags: [Groups]
-      summary: Edit a specific group
+      summary: Rename a group
       description: |
-        Edits the group. The body contains `name`, `userId`, or both.
-        Each field triggers its own rule:
+        Changes the name of the group. The JWT must belong to a member
+        of the group, otherwise the response is 403 (`NOT_A_MEMBER`).
 
-        - **`name`** (rename): the JWT must belong to a member of
-          the group, otherwise 403 (`NOT_A_MEMBER`).
-        - **`userId` of a non-member** (add to the group): the JWT
-          must belong to a member of the group, otherwise 403
-          (`NOT_A_MEMBER`).
-        - **`userId` of a member** (exclude from the group): allowed if
-          at least one of these is true, otherwise 403
-          (`EXCLUSION_NOT_ALLOWED`):
-          1. an exclusion targeting this user has more votes than half
-             of the group members;
-          2. the JWT matches this `userId` (the user leaves the group).
-
-        **Side effects when a member is removed** (exclusion or leave):
-        - The bombs placed by this member that target this group are
-          deleted.
-          **To be discussed with the team:** confirm this behavior.
-        - If the group then has fewer than 3 members, it is automatically
-          deleted (see the 204 response and the side effects of
-          `DELETE /groups/{groupId}`).
+        Members are managed through `/groups/{groupId}/members`.
 
         On success, the group is returned with its members and exclusions.
       operationId: updateGroupById
@@ -438,47 +420,28 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GroupUpdate'
-            examples:
-              rename:
-                summary: Rename the group
-                value:
-                  name: Best friends
-              addOrExclude:
-                summary: Add a user (or exclude one if already a member)
-                value:
-                  userId: 45
+            example:
+              name: Best friends
       responses:
         '200':
-          description: Group updated
+          description: Group renamed
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/GroupFull'
-        '204':
-          description: >
-            The member was removed and the group fell below 3 members, so
-            it was automatically deleted. No body.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: The requested change is not allowed
+          description: The JWT does not belong to a member of the group
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              examples:
-                notAMember:
-                  summary: Rename or add, but the JWT is not a member
-                  value:
-                    code: NOT_A_MEMBER
-                    message: Only a member of the group can do this
-                exclusionNotAllowed:
-                  summary: Exclusion without enough votes and not self-leave
-                  value:
-                    code: EXCLUSION_NOT_ALLOWED
-                    message: Not enough votes to exclude this user
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -523,6 +486,137 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: The group still has 3 or more members
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /groups/{groupId}/members:
+    parameters:
+      - name: groupId
+        in: path
+        required: true
+        description: Id of the group
+        schema:
+          type: integer
+        example: 7
+
+    post:
+      tags: [Groups]
+      summary: Add a member to a group
+      description: >
+        Adds a user to the group. The JWT must belong to a member of the
+        group, otherwise the response is 403 (`NOT_A_MEMBER`).
+        On success, the group is returned with its members and exclusions.
+      operationId: addGroupMember
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupMemberAdd'
+            example:
+              userId: 45
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          description: The group or the user to add does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The user is already a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /groups/{groupId}/members/{userId}:
+    parameters:
+      - name: groupId
+        in: path
+        required: true
+        description: Id of the group
+        schema:
+          type: integer
+        example: 7
+      - name: userId
+        in: path
+        required: true
+        description: Id of the member to remove
+        schema:
+          type: integer
+        example: 45
+
+    delete:
+      tags: [Groups]
+      summary: Remove a member from a group
+      description: |
+        Removes a member from the group (exclusion or voluntary leave).
+        Allowed if at least one of these is true, otherwise 403
+        (`EXCLUSION_NOT_ALLOWED`):
+        1. an exclusion targeting this user has more votes than half
+           of the group members;
+        2. the JWT matches this `userId` (the user leaves the group).
+
+        **Side effects:**
+        - The bombs placed by this member that target this group are
+          deleted.
+          **To be discussed with the team:** confirm this behavior.
+        - If the group then has fewer than 3 members, it is automatically
+          deleted (see the 204 response and the side effects of
+          `DELETE /groups/{groupId}`).
+
+        On success, the group is returned with its members and exclusions.
+      operationId: removeGroupMember
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Member removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '204':
+          description: >
+            The member was removed and the group fell below 3 members, so
+            it was automatically deleted. No body.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The removal is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: EXCLUSION_NOT_ALLOWED
+                message: Not enough votes to exclude this user
+        '404':
+          description: The group does not exist, or the user is not a member of it
           content:
             application/json:
               schema:
@@ -650,22 +744,17 @@ components:
           description: Unique
         userIds:
           type: array
-          description: Ids of the members. Must contain at least 3 ids.
+          description: Ids of the members. Must contain at least 3 ids, including the id of the creator (JWT).
           items:
             type: integer
     GroupUpdate:
       type: object
-      minProperties: 1
+      required: [name]
       additionalProperties: false
       properties:
         name:
           type: string
-          description: New group name
-        userId:
-          type: integer
-          description: >
-            If this user is not a member, the user is added.
-            If this user is a member, the user is excluded.
+          description: New group name (unique)
     ExclusionDetail:
       type: object
       required: [id, groupId, userId, username, votes, createdAt]
@@ -696,6 +785,14 @@ components:
           type: integer
         username:
           type: string
+    GroupMemberAdd:
+      type: object
+      required: [userId]
+      additionalProperties: false
+      properties:
+        userId:
+          type: integer
+          description: Id of the user to add to the group
 
   responses:
     BadRequest:
@@ -717,7 +814,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: User not found
+      description: Resource not found
       content:
         application/json:
           schema:
