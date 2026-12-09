@@ -1,0 +1,724 @@
+openapi: 3.0.3
+info:
+  title: Bombs API
+  version: 1.0.0
+servers:
+  - url: /api/v1
+
+paths:
+  /users/self:
+    get:
+      tags: [Users]
+      summary: Get the authenticated user's profile
+      description: >
+        Returns the id, username and password of the user identified
+        by the JWT. No parameter is needed, the user is read from the token.
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile of the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 42
+                username: alex
+                password: '$2b$12$fakeExampleHash'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/{userId}:
+    get:
+      tags: [Users]
+      summary: Get a user's public information
+      description: Returns the id and username of the requested user. No authentication required.
+      operationId: getUserById
+      security: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the user
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+              example:
+                id: 42
+                username: marie
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Users]
+      summary: Update your own account
+      description: >
+        Replaces the username and password of the authenticated user.
+        The requested userId must match the id contained in the token,
+        otherwise the response is 403.
+      operationId: updateUserById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the authenticated user
+          schema:
+            type: integer
+          example: 42
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+            example:
+              username: marie_new
+              password: 'N3w-Example-Passw0rd'
+      responses:
+        '200':
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+              example:
+                id: 42
+                username: marie_new
+        '400':
+          description: Malformed userId or invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Username already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      tags: [Users]
+      summary: Delete your own account
+      description: |
+        Deletes the user. The requested userId must match the id
+        contained in the token, otherwise the response is 403.
+
+        **Side effects** (applied together with the deletion):
+        - The user is removed from every group they belong to
+          (their id is removed from the group's `users` list).
+        - Every enmity involving the user is deleted
+          (whether they are `userId1` or `userId2`).
+        - Every bomb owned by the user is deleted.
+      operationId: deleteUserById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the authenticated user
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '204':
+          description: User and all related data deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users:
+    post:
+      tags: [Users]
+      summary: Create a new user
+      description: >
+        Creates a new user and returns it, including the password hash.
+        No authentication required.
+      operationId: createUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/User'
+            example:
+              username: marie
+              password: 'Example-Passw0rd'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 42
+                username: marie
+                password: '$2b$12$fakeExampleHash'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Username already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      description: >
+        Checks the credentials and returns a JWT.
+        The token must then be sent in the Authorization header
+        (`Authorization: Bearer <token>`) on protected routes.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              username: marie
+              password: 'Example-Passw0rd'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.fakePayload.fakeSignature'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Invalid username or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /logout:
+    get:
+      tags: [Auth]
+      summary: Log out
+      description: >
+        Invalidates the JWT sent in the Authorization header.
+        The token can no longer be used afterwards.
+      operationId: logout
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Logout successful
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /groups:
+    get:
+      tags: [Groups]
+      summary: Get all groups
+      description: >
+        Returns all existing groups (id and name only). No authentication
+        required. If the `user` query parameter is provided, only the groups
+        containing this user are returned.
+      operationId: getGroups
+      security: []
+      parameters:
+        - name: user
+          in: query
+          required: false
+          description: Id of a user. Only the groups containing this user are returned.
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '200':
+          description: List of groups (empty if none match)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GroupSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+    post:
+      tags: [Groups]
+      summary: Create a new group
+      description: >
+        Creates a group from a name and a list of user ids. The creator
+        (the user identified by the JWT) must be part of `userIds`, and the
+        list must contain at least 3 ids (creator included). Otherwise the
+        response is 422, with a `code` telling which rule failed.
+      operationId: createGroup
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupCreate'
+            example:
+              name: Friends
+              userIds: [42, 43, 44]
+      responses:
+        '201':
+          description: Group created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: One of the given user ids does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Group name already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The group cannot be created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notEnoughUsers:
+                  summary: Fewer than 3 users
+                  value:
+                    code: NOT_ENOUGH_USERS
+                    message: A group needs at least 3 users
+                creatorNotIncluded:
+                  summary: The creator is not in userIds
+                  value:
+                    code: CREATOR_NOT_IN_USERS
+                    message: The creator must be part of the group
+
+  /groups/{groupId}:
+    parameters:
+      - name: groupId
+        in: path
+        required: true
+        description: Id of the group
+        schema:
+          type: integer
+        example: 7
+
+    get:
+      tags: [Groups]
+      summary: Get a specific group
+      description: |
+        Returns the id and name of the group.
+
+        **To be discussed with the team:** what this request returns
+        is not final.
+
+        Use the `include` query parameter to embed related data:
+        - `members`: adds the list of members (id and username).
+        - `exclusions`: adds the related exclusions (id, groupId,
+          userId and username of the targeted user, the votes as
+          userId and username, and the creation date).
+      operationId: getGroupById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: include
+          in: query
+          required: false
+          description: >
+            Related data to embed. Comma-separated list,
+            e.g. `include=members,exclusions`.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum: [members, exclusions]
+          example: [members]
+      responses:
+        '200':
+          description: >
+            Group found. `members` and `exclusions` are only present
+            if requested through `include`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Groups]
+      summary: Edit a specific group
+      description: |
+        Edits the group. The body contains `name`, `userId`, or both.
+        Each field triggers its own rule:
+
+        - **`name`** (rename): the JWT must belong to a member of
+          the group, otherwise 403 (`NOT_A_MEMBER`).
+        - **`userId` of a non-member** (add to the group): the JWT
+          must belong to a member of the group, otherwise 403
+          (`NOT_A_MEMBER`).
+        - **`userId` of a member** (exclude from the group): allowed if
+          at least one of these is true, otherwise 403
+          (`EXCLUSION_NOT_ALLOWED`):
+          1. an exclusion targeting this user has more votes than half
+             of the group members;
+          2. the JWT matches this `userId` (the user leaves the group).
+
+        **Side effects when a member is removed** (exclusion or leave):
+        - The bombs placed by this member that target this group are
+          deleted.
+          **To be discussed with the team:** confirm this behavior.
+        - If the group then has fewer than 3 members, it is automatically
+          deleted (see the 204 response and the side effects of
+          `DELETE /groups/{groupId}`).
+
+        On success, the group is returned with its members and exclusions.
+      operationId: updateGroupById
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupUpdate'
+            examples:
+              rename:
+                summary: Rename the group
+                value:
+                  name: Best friends
+              addOrExclude:
+                summary: Add a user (or exclude one if already a member)
+                value:
+                  userId: 45
+      responses:
+        '200':
+          description: Group updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '204':
+          description: >
+            The member was removed and the group fell below 3 members, so
+            it was automatically deleted. No body.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The requested change is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notAMember:
+                  summary: Rename or add, but the JWT is not a member
+                  value:
+                    code: NOT_A_MEMBER
+                    message: Only a member of the group can do this
+                exclusionNotAllowed:
+                  summary: Exclusion without enough votes and not self-leave
+                  value:
+                    code: EXCLUSION_NOT_ALLOWED
+                    message: Not enough votes to exclude this user
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Group name already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      tags: [Groups]
+      summary: Delete an existing group
+      description: |
+        Deletes the group. A group with 3 or more members cannot
+        be deleted, otherwise the response is 409.
+
+        **To be discussed with the team:** this rule contradicts the
+        automatic deletion of groups. A group with fewer than 3 members is
+        deleted automatically, and a group with 3 or more members cannot be
+        deleted through this route. As written, no group can ever be
+        deleted here and this route always returns 409. Options:
+        1. Remove this route (deletion becomes internal only).
+        2. Change the rule, for example allow a member to delete their
+           own group.
+
+        **Side effects** (also applied when the group is deleted
+        automatically after falling below 3 members):
+        - Every exclusion linked to the group is deleted.
+        - Every bomb targeting the group is deleted, and an alert is sent
+          to the owner of each of these bombs.
+      operationId: deleteGroupById
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Group deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The group still has 3 or more members
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      required: [id, username, password]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Unique
+        password:
+          type: string
+          description: Password hash
+    UserSummary:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Unique
+    UserUpdate:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          description: Unique
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          description: New password in clear text, hashed by the server (use HTTPS)
+    Error:
+      type: object
+      required: [message]
+      properties:
+        code:
+          type: string
+          description: Optional machine-readable error code
+        message:
+          type: string
+    LoginRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    LoginResponse:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: JWT to send as a Bearer token
+    GroupSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          description: Unique
+    GroupDetail:
+      description: Group with optional embedded data (see `include`)
+      allOf:
+        - $ref: '#/components/schemas/GroupSummary'
+        - type: object
+          properties:
+            members:
+              type: array
+              description: Only present if `include` contains `members`
+              items:
+                $ref: '#/components/schemas/UserSummary'
+            exclusions:
+              type: array
+              description: Only present if `include` contains `exclusions`
+              items:
+                $ref: '#/components/schemas/ExclusionDetail'
+    GroupFull:
+      description: Group with its members and its exclusions
+      allOf:
+        - $ref: '#/components/schemas/GroupSummary'
+        - type: object
+          required: [members, exclusions]
+          properties:
+            members:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserSummary'
+            exclusions:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExclusionDetail'
+    GroupCreate:
+      type: object
+      required: [name, userIds]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: Unique
+        userIds:
+          type: array
+          description: Ids of the members. Must contain at least 3 ids.
+          items:
+            type: integer
+    GroupUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: New group name
+        userId:
+          type: integer
+          description: >
+            If this user is not a member, the user is added.
+            If this user is a member, the user is excluded.
+    ExclusionDetail:
+      type: object
+      required: [id, groupId, userId, username, votes, createdAt]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        groupId:
+          type: integer
+        userId:
+          type: integer
+          description: Id of the targeted user
+        username:
+          type: string
+          description: Username of the targeted user
+        votes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Voter'
+        createdAt:
+          type: string
+          format: date-time
+    Voter:
+      type: object
+      required: [userId, username]
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Malformed parameter or request body
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing, invalid or expired token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The requested userId is not that of the authenticated user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: User not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
