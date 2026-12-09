@@ -879,6 +879,150 @@ paths:
                 code: NOT_A_VOTER
                 message: This user has not voted in this exclusion
 
+  /users/{userId}/enemies:
+    get:
+      tags: [Enemies]
+      summary: Get all enemies of a user
+      description: >
+        Returns all enemies of the user, with the id of the enmity link
+        (`enemyId`) and the `userId` and `username` of each enemy.
+        No authentication required.
+      operationId: getUserEnemies
+      security: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the user
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '200':
+          description: List of enemies (empty if none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EnemyOfUser'
+              example:
+                - enemyId: 5
+                  userId: 45
+                  username: bob
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /enemies:
+    post:
+      tags: [Enemies]
+      summary: Create an enmity link
+      description: |
+        Creates an enmity link between the user identified by the JWT
+        and the user given in the body. On success, the link is returned
+        with the id and username of both users.
+
+        Rules:
+        - The given `userId` must not be the id in the JWT, otherwise
+          422 (`CANNOT_BE_OWN_ENEMY`).
+        - No enmity link may already exist between these two users
+          (in either direction), otherwise 409 (`ENEMY_ALREADY_EXISTS`).
+        - The given user must exist, otherwise 404.
+      operationId: createEnemy
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnemyCreate'
+            example:
+              userId: 45
+      responses:
+        '201':
+          description: Enmity link created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enemy'
+              example:
+                id: 5
+                user1:
+                  id: 42
+                  username: marie
+                user2:
+                  id: 45
+                  username: bob
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The given user does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: An enmity link already exists between these two users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ENEMY_ALREADY_EXISTS
+                message: These users are already enemies
+        '422':
+          description: The given userId is the one of the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CANNOT_BE_OWN_ENEMY
+                message: You cannot be your own enemy
+
+  /enemies/{enemyId}:
+    parameters:
+      - name: enemyId
+        in: path
+        required: true
+        description: Id of the enmity link
+        schema:
+          type: integer
+        example: 5
+
+    delete:
+      tags: [Enemies]
+      summary: Delete an enmity link
+      description: >
+        Deletes the enmity link. The id in the JWT must match one of the
+        two users of the link, otherwise 403 (`NOT_PART_OF_LINK`).
+      operationId: deleteEnemyById
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Enmity link deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to one of the two users of the link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_PART_OF_LINK
+                message: You are not part of this enmity link
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1061,6 +1205,38 @@ components:
         userId:
           type: integer
           description: Id of the user targeted by the exclusion
+    EnemyOfUser:
+      type: object
+      required: [enemyId, userId, username]
+      properties:
+        enemyId:
+          type: integer
+          description: Id of the enmity link
+        userId:
+          type: integer
+          description: Id of the enemy
+        username:
+          type: string
+          description: Username of the enemy
+    EnemyCreate:
+      type: object
+      required: [userId]
+      additionalProperties: false
+      properties:
+        userId:
+          type: integer
+          description: Id of the user to add as an enemy
+    Enemy:
+      type: object
+      required: [id, user1, user2]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user1:
+          $ref: '#/components/schemas/UserSummary'
+        user2:
+          $ref: '#/components/schemas/UserSummary'
 
   responses:
     BadRequest:
