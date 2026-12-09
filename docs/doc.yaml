@@ -259,7 +259,8 @@ paths:
       description: >
         Returns all existing groups (id and name only). No authentication
         required. If the `user` query parameter is provided, only the groups
-        containing this user are returned.
+        containing this user are returned. If the user given in `user`, `victim` or `target`
+        does not exist, the response is 404.
       operationId: getGroups
       security: []
       parameters:
@@ -281,6 +282,12 @@ paths:
                   $ref: '#/components/schemas/GroupSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '404':
+          description: The user given in `user`, `victim` or `target` does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
     post:
       tags: [Groups]
@@ -1023,6 +1030,399 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /bombs:
+    get:
+      tags: [Bombs]
+      summary: Get bombs
+      description: >
+        Returns all bombs. No authentication required. The optional query
+        parameters filter the result: `user` (owner), `victim`, `target`
+        (user present in the targets) and `loc` (placement within 20 m of
+        the given coordinates). When several filters are given, they are
+        combined (AND). If the user given in `user`, `victim` or `target`
+        does not exist, the response is 404.
+      operationId: getBombs
+      security: []
+      parameters:
+        - name: user
+          in: query
+          required: false
+          description: Only bombs whose owner has this id.
+          schema:
+            type: integer
+          example: 42
+        - name: victim
+          in: query
+          required: false
+          description: Only bombs whose victim (explosion) has this id.
+          schema:
+            type: integer
+          example: 45
+        - name: target
+          in: query
+          required: false
+          description: Only bombs whose targets contain this user id.
+          schema:
+            type: integer
+          example: 45
+        - name: loc
+          in: query
+          required: false
+          description: >
+            Coordinates as `latitude,longitude`. Only bombs placed within
+            20 m or less of this point are returned (bombs that are not
+            placed are never returned).
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+          example: [46.7785, 6.6411]
+      responses:
+        '200':
+          description: List of bombs (empty if none match)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: The user given in `user`, `victim` or `target` does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      tags: [Bombs]
+      summary: Create a bomb
+      description: |
+        Creates a bomb. The body (multipart) contains a message, and
+        optionally a photo file and a target group. The owner is the user
+        identified by the JWT. On success, the bomb is returned.
+
+        The `targets` of the bomb are:
+        - the members of the target group, if `groupId` is given;
+        - otherwise, all the enemies of the owner.
+
+        If `groupId` is given, the JWT must belong to a member of this
+        group, otherwise 403 (`NOT_A_MEMBER`).
+      operationId: createBomb
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BombCreate'
+            encoding:
+              photo:
+                contentType: image/png, image/jpeg
+      responses:
+        '201':
+          description: Bomb created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the target group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          description: The target group does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /bombs/{bombId}:
+    parameters:
+      - name: bombId
+        in: path
+        required: true
+        description: Id of the bomb
+        schema:
+          type: integer
+        example: 12
+
+    get:
+      tags: [Bombs]
+      summary: Get a specific bomb
+      description: Returns the bomb. No authentication required.
+      operationId: getBombById
+      security: []
+      responses:
+        '200':
+          description: Bomb found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Bombs]
+      summary: Edit a bomb
+      description: |
+        Edits the message, the photo and/or the target group of a bomb.
+        The body is multipart; only the fields that are sent are changed.
+        Only possible while the bomb is not placed (and therefore has not
+        exploded). The JWT must belong to the owner of the bomb.
+        If `groupId` is given, the targets are recomputed from this group
+        (see `POST /bombs`).
+
+        Errors:
+        - 403 (`NOT_OWNER`): the JWT is not the owner.
+        - 403 (`NOT_A_MEMBER`): `groupId` is given and the JWT is not a
+          member of this group.
+        - 409 (`BOMB_ALREADY_PLACED`): the bomb is already placed.
+      operationId: updateBombById
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BombUpdate'
+            encoding:
+              photo:
+                contentType: image/png, image/jpeg
+      responses:
+        '200':
+          description: Bomb updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT is not the owner, or not a member of the target group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notOwner:
+                  summary: The JWT is not the owner
+                  value:
+                    code: NOT_OWNER
+                    message: Only the owner of the bomb can do this
+                notAMember:
+                  summary: The JWT is not a member of the target group
+                  value:
+                    code: NOT_A_MEMBER
+                    message: Only a member of the group can do this
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The bomb is already placed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BOMB_ALREADY_PLACED
+                message: A placed bomb cannot be edited
+
+    delete:
+      tags: [Bombs]
+      summary: Delete a bomb
+      description: >
+        Deletes the bomb, whatever its state (not placed, placed or
+        exploded). The JWT must belong to the owner of the bomb,
+        otherwise 403 (`NOT_OWNER`).
+      operationId: deleteBombById
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Bomb deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotBombOwner'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /bombs/{bombId}/place:
+    parameters:
+      - name: bombId
+        in: path
+        required: true
+        description: Id of the bomb
+        schema:
+          type: integer
+        example: 12
+
+    put:
+      tags: [Bombs]
+      summary: Place a bomb
+      description: |
+        Places the bomb at the given location. Only possible if the bomb
+        is not placed yet (and therefore has not exploded). The JWT must
+        belong to the owner of the bomb.
+
+        The `armed` flag is set to `false` at placement. The backend sets
+        it to `true` 24 hours after the placement date and time, provided
+        there is no target within 20 m. There is no route for this.
+
+        Errors:
+        - 403 (`NOT_OWNER`): the JWT is not the owner.
+        - 409 (`BOMB_ALREADY_PLACED`): the bomb is already placed.
+      operationId: placeBomb
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BombPlace'
+            example:
+              location:
+                latitude: 46.7785
+                longitude: 6.6411
+      responses:
+        '200':
+          description: Bomb placed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotBombOwner'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The bomb is already placed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BOMB_ALREADY_PLACED
+                message: This bomb is already placed
+
+  /bombs/{bombId}/explode:
+    parameters:
+      - name: bombId
+        in: path
+        required: true
+        description: Id of the bomb
+        schema:
+          type: integer
+        example: 12
+
+    put:
+      tags: [Bombs]
+      summary: Explode a bomb
+      description: |
+        No request body. The behavior depends on the state of the bomb:
+
+        1. **The explosion does not exist yet**: it is created. The
+           victim is the user identified by the JWT. Conditions:
+           - the bomb must be placed, otherwise 409 (`BOMB_NOT_PLACED`);
+           - the bomb must be armed, otherwise 409 (`BOMB_NOT_ARMED`);
+           - the victim must be in the targets of the bomb, otherwise
+             403 (`NOT_A_TARGET`);
+           - the victim must not be the owner, otherwise 403
+             (`OWNER_CANNOT_BE_VICTIM`).
+        2. **The explosion exists and the JWT is the owner**:
+           `ownerNotified` is set to `true`.
+        3. **The explosion exists and the JWT is the victim**:
+           `victimNotified` is set to `true`.
+
+        Since the owner can never be the victim, cases 2 and 3 never
+        overlap. If the explosion exists and the JWT is neither the owner
+        nor the victim, the response is 403 (`NOT_OWNER_OR_VICTIM`).
+
+        On success, the bomb is returned.
+      operationId: explodeBomb
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Explosion created or notification flag updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The action is not allowed for this user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notATarget:
+                  summary: The victim is not in the targets
+                  value:
+                    code: NOT_A_TARGET
+                    message: Only a target of the bomb can trigger the explosion
+                ownerCannotBeVictim:
+                  summary: The owner tries to trigger the explosion
+                  value:
+                    code: OWNER_CANNOT_BE_VICTIM
+                    message: The owner cannot be the victim of their own bomb
+                notOwnerOrVictim:
+                  summary: The explosion exists, JWT is neither owner nor victim
+                  value:
+                    code: NOT_OWNER_OR_VICTIM
+                    message: Only the owner or the victim can do this
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The bomb is not in a state that allows the explosion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notPlaced:
+                  summary: The bomb is not placed
+                  value:
+                    code: BOMB_NOT_PLACED
+                    message: The bomb must be placed to explode
+                notArmed:
+                  summary: The bomb is placed but not armed yet
+                  value:
+                    code: BOMB_NOT_ARMED
+                    message: The bomb must be armed to explode
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1237,6 +1637,114 @@ components:
           $ref: '#/components/schemas/UserSummary'
         user2:
           $ref: '#/components/schemas/UserSummary'
+    UserRef:
+      type: object
+      required: [userId, username]
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+    Location:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+    Bomb:
+      description: Default bomb schema, as manipulated through the API
+      type: object
+      required: [id, createdAt, message, targets, owner]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        createdAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+        photo:
+          type: string
+          format: uri
+          description: URL of the photo (optional)
+        targets:
+          type: array
+          description: >
+            Users targeted by the bomb: the members of the target group,
+            or all the enemies of the owner if there is no target group.
+          items:
+            $ref: '#/components/schemas/UserRef'
+        owner:
+          $ref: '#/components/schemas/UserRef'
+        placement:
+          description: Only present if the bomb is placed
+          type: object
+          required: [placedAt, location, armed]
+          properties:
+            placedAt:
+              type: string
+              format: date-time
+            location:
+              $ref: '#/components/schemas/Location'
+            armed:
+              type: boolean
+              description: >
+                Set to true by the backend 24 hours after `placedAt`
+                if there is no target within 20 m.
+        explosion:
+          description: Only present if the bomb has exploded
+          type: object
+          required: [explodedAt, victim, ownerNotified, victimNotified]
+          properties:
+            explodedAt:
+              type: string
+              format: date-time
+            victim:
+              $ref: '#/components/schemas/UserRef'
+            ownerNotified:
+              type: boolean
+            victimNotified:
+              type: boolean
+    BombCreate:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        photo:
+          type: string
+          format: binary
+          description: Optional. Image file.
+        groupId:
+          type: integer
+          description: >
+            Optional. Id of the target group. If absent, the targets are
+            all the enemies of the owner.
+    BombUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        message:
+          type: string
+        photo:
+          type: string
+          format: binary
+          description: Image file that replaces the current photo
+        groupId:
+          type: integer
+          description: Id of the new target group
+    BombPlace:
+      type: object
+      required: [location]
+      additionalProperties: false
+      properties:
+        location:
+          $ref: '#/components/schemas/Location'
 
   responses:
     BadRequest:
@@ -1263,3 +1771,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    NotBombOwner:
+      description: The JWT does not belong to the owner of the bomb
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: NOT_OWNER
+            message: Only the owner of the bomb can do this
