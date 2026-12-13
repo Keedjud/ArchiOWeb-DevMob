@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-L'API répond sur http://localhost:3000.
+L'API répond sur http://localhost:3000/api/v1 (toutes les routes sont préfixées par `/api/v1`).
 
 ## Variables d'environnement
 
