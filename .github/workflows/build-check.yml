@@ -10,7 +10,18 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Temporaire : MongoDB 8 ne démarre pas sur les runners Ubuntu 24.04 récents.
+    # https://github.com/supercharge/mongodb-github-action/issues/81
+    runs-on: ubuntu-22.04
+    # Arrête un run bloqué (ex. tests qui ne se terminent pas) au lieu de tourner 6 h.
+    timeout-minutes: 10
+
+    # MongoDB pour les tests de l'API, joignable sur 127.0.0.1:27017 comme en local.
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
 
     steps:
       - uses: actions/checkout@v7
