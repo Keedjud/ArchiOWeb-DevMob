@@ -2,11 +2,12 @@ import express from 'express';
 import createError from 'http-errors';
 import logger from 'morgan';
 
-import apiRouter from './routes/index.js';
-
 import mongoose from 'mongoose';
 
-await mongoose.connect(process.env.DATABASE_URL ?? 'mongodb://127.0.0.1/bomb');
+import { databaseUrl } from './config.js';
+import apiRouter from './routes/index.js';
+
+await mongoose.connect(databaseUrl);
 
 const app = express();
 

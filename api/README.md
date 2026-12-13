@@ -17,10 +17,16 @@ L'API répond sur http://localhost:3000/api/v1 (toutes les routes sont préfixé
 
 ## Variables d'environnement
 
-| Variable       | Rôle                     | Par défaut                 |
-| -------------- | ------------------------ | -------------------------- |
-| `DATABASE_URL` | URL de connexion MongoDB | `mongodb://127.0.0.1/bomb` |
-| `PORT`         | Port d'écoute du serveur | `3000`                     |
+Toute la configuration est lue dans `config.js`. Pour changer une valeur en local, copier `.env.example` en `.env` : `npm run dev` le charge automatiquement.
+
+| Variable       | Rôle                                           | Par défaut                                   |
+| -------------- | ---------------------------------------------- | -------------------------------------------- |
+| `DATABASE_URL` | URL de connexion MongoDB                       | `mongodb://127.0.0.1/bomb`                   |
+| `PORT`         | Port d'écoute du serveur                       | `3000`                                       |
+| `JWT_SECRET`   | Secret qui signe les tokens d'authentification | secret de dev, **obligatoire en production** |
+| `NODE_ENV`     | `production` sur Render, `test` pour les tests | `development`                                |
+
+Sur Render, `NODE_ENV=production` et `JWT_SECRET` (une longue chaîne aléatoire) doivent être définis : sans `JWT_SECRET`, l'API refuse de démarrer en production.
 
 ## Déploiement
 
