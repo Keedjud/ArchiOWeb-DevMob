@@ -11,7 +11,10 @@ await mongoose.connect(databaseUrl);
 
 const app = express();
 
-app.use(logger('dev'));
+// Log requests (except in test mode, to keep test results readable).
+if (process.env.NODE_ENV !== 'test') {
+  app.use(logger('dev'));
+}
 app.use(express.json());
 
 // Every route of the API lives under /api/v1.
