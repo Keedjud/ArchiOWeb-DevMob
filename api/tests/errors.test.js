@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, describe, it } from 'node:test';
 
-import createError from 'http-errors';
 import mongoose from 'mongoose';
 import supertest from 'supertest';
 
@@ -35,55 +34,10 @@ describe('Malformed JSON body', function () {
   });
 });
 
-describe('Error conversion', function () {
-  it('should turn a Mongoose validation error into a 422', function () {
-    const Thing = mongoose.model(
-      'ErrorsTestThing',
-      new mongoose.Schema({ name: { type: String, required: true } }),
-    );
-    const err = new Thing({}).validateSync();
-
-    assert.deepEqual(toResponse(err), {
-      status: 422,
-      body: {
-        code: 'VALIDATION_FAILED',
-        message: 'The request contains invalid data',
-        errors: { name: 'Path `name` is required.' },
-      },
-    });
-  });
-
-  it('should turn a cast error into a 400', function () {
-    const err = new mongoose.Error.CastError('ObjectId', 'abc', '_id');
-
-    assert.deepEqual(toResponse(err), {
-      status: 400,
-      body: { code: 'INVALID_VALUE', message: 'Invalid value for _id' },
-    });
-  });
-
-  it('should turn a duplicate key error into a 409', function () {
-    const err = Object.assign(new Error('E11000 duplicate key'), {
-      code: 11000,
-    });
-
-    assert.deepEqual(toResponse(err), {
-      status: 409,
-      body: { code: 'ALREADY_EXISTS', message: 'This resource already exists' },
-    });
-  });
-
-  it('should keep the status, message and code of an HTTP error', function () {
-    const err = createError(403, 'Only the owner can do this', {
-      code: 'NOT_OWNER',
-    });
-
-    assert.deepEqual(toResponse(err), {
-      status: 403,
-      body: { code: 'NOT_OWNER', message: 'Only the owner can do this' },
-    });
-  });
-
+// A 500 only happens when there is a bug, so no route can trigger it on
+// purpose: toResponse is tested directly. The 400, 403, 409 and 422 cases
+// are tested through the routes that produce them (POST /users, GET /users/{id}, PUT /users/{id}).
+describe('Unexpected error', function () {
   it('should hide the details of an unexpected error', function () {
     assert.deepEqual(toResponse(new Error('secret details')), {
       status: 500,
