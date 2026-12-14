@@ -13,14 +13,30 @@ npm install
 npm run dev
 ```
 
-L'API répond sur http://localhost:3000.
+L'API répond sur http://localhost:3000/api/v1 (toutes les routes sont préfixées par `/api/v1`).
+
+## Lancer les tests
+
+Les tests utilisent le test runner de Node.js et [SuperTest](https://github.com/forwardemail/supertest), sur une base séparée (`bomb-test`, voir `.env.test`), vidée avant chaque test. MongoDB doit tourner (`docker compose up -d`).
+
+```bash
+npm test
+```
+
+Le rapport de couverture s'affiche à la fin. Chaque route est livrée avec ses tests (cas qui marche et chaque erreur) dans la même PR. Un test se trouve dans `tests/` et ne fait qu'une seule requête.
 
 ## Variables d'environnement
 
-| Variable       | Rôle                     | Par défaut                 |
-| -------------- | ------------------------ | -------------------------- |
-| `DATABASE_URL` | URL de connexion MongoDB | `mongodb://127.0.0.1/bomb` |
-| `PORT`         | Port d'écoute du serveur | `3000`                     |
+Toute la configuration est lue dans `config.js`. Pour changer une valeur en local, copier `.env.example` en `.env` : `npm run dev` le charge automatiquement.
+
+| Variable       | Rôle                                           | Par défaut                                   |
+| -------------- | ---------------------------------------------- | -------------------------------------------- |
+| `DATABASE_URL` | URL de connexion MongoDB                       | `mongodb://127.0.0.1/bomb`                   |
+| `PORT`         | Port d'écoute du serveur                       | `3000`                                       |
+| `JWT_SECRET`   | Secret qui signe les tokens d'authentification | secret de dev, **obligatoire en production** |
+| `NODE_ENV`     | `production` sur Render, `test` pour les tests | `development`                                |
+
+Sur Render, `NODE_ENV=production` et `JWT_SECRET` (une longue chaîne aléatoire) doivent être définis : sans `JWT_SECRET`, l'API refuse de démarrer en production.
 
 ## Déploiement
 
