@@ -1,0 +1,1850 @@
+openapi: 3.0.3
+info:
+  title: Bombs API
+  version: 1.0.0
+servers:
+  - url: /api/v1
+
+paths:
+  /users/self:
+    get:
+      tags: [Users]
+      summary: Get the authenticated user's profile
+      description: >
+        Returns the id, username and password of the user identified
+        by the JWT. No parameter is needed, the user is read from the token.
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile of the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 42
+                username: alex
+                password: '$2b$12$fakeExampleHash'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/{userId}:
+    get:
+      tags: [Users]
+      summary: Get a user's information
+      description: Returns the id and username of the requested user.
+      operationId: getUserById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the user
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+              example:
+                id: 42
+                username: marie
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Users]
+      summary: Update your own account
+      description: >
+        Replaces the username and password of the authenticated user.
+        The requested userId must match the id contained in the token,
+        otherwise the response is 403.
+      operationId: updateUserById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the authenticated user
+          schema:
+            type: integer
+          example: 42
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+            example:
+              username: marie_new
+              password: 'N3w-Example-Passw0rd'
+      responses:
+        '200':
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+              example:
+                id: 42
+                username: marie_new
+        '400':
+          description: Malformed userId or invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Username already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      tags: [Users]
+      summary: Delete your own account
+      description: |
+        Deletes the user. The requested userId must match the id
+        contained in the token, otherwise the response is 403.
+
+        **Side effects** (applied together with the deletion):
+        - The user is removed from every group they belong to
+          (they no longer appear in the group's members).
+        - Every enmity link involving the user is deleted
+          (whether they are `user1` or `user2`).
+        - Every bomb owned by the user is deleted.
+      operationId: deleteUserById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the authenticated user
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '204':
+          description: User and all related data deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users:
+    post:
+      tags: [Users]
+      summary: Create a new user
+      description: >
+        Creates a new user and returns it, including the password hash.
+      operationId: createUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+            example:
+              username: marie
+              password: 'Example-Passw0rd'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 42
+                username: marie
+                password: '$2b$12$fakeExampleHash'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Username already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      description: >
+        Checks the credentials and returns a JWT.
+        The returned token can be sent in the Authorization header
+        (`Authorization: Bearer <token>`) on subsequent requests.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              username: marie
+              password: 'Example-Passw0rd'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.fakePayload.fakeSignature'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Invalid username or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /logout:
+    get:
+      tags: [Auth]
+      summary: Log out
+      description: >
+        Invalidates the JWT sent in the Authorization header.
+        The token can no longer be used afterwards.
+      operationId: logout
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Logout successful
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /groups:
+    get:
+      tags: [Groups]
+      summary: Get all groups
+      description: >
+        Returns all existing groups (id and name only). If the `user` query
+        parameter is provided, only the groups
+        containing this user are returned. If the user given in `user`
+        does not exist, the response is 404.
+      operationId: getGroups
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user
+          in: query
+          required: false
+          description: Id of a user. Only the groups containing this user are returned.
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '200':
+          description: List of groups (empty if none match)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GroupSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The user given in `user` does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      tags: [Groups]
+      summary: Create a new group
+      description: >
+        Creates a group from a name and a list of user ids. The creator
+        (the user identified by the JWT) must be part of `userIds`, and the
+        list must contain at least 3 ids (creator included). Otherwise the
+        response is 422, with a `code` telling which rule failed.
+      operationId: createGroup
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupCreate'
+            example:
+              name: Friends
+              userIds: [42, 43, 44]
+      responses:
+        '201':
+          description: Group created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: One of the given user ids does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Group name already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The group cannot be created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notEnoughUsers:
+                  summary: Fewer than 3 users
+                  value:
+                    code: NOT_ENOUGH_USERS
+                    message: A group needs at least 3 users
+                creatorNotIncluded:
+                  summary: The creator is not in userIds
+                  value:
+                    code: CREATOR_NOT_IN_USERS
+                    message: The creator must be part of the group
+
+  /groups/{groupId}:
+    parameters:
+      - name: groupId
+        in: path
+        required: true
+        description: Id of the group
+        schema:
+          type: integer
+        example: 7
+
+    get:
+      tags: [Groups]
+      summary: Get a specific group
+      description: |
+        Returns the id and name of the group.
+
+        Use the `include` query parameter to embed related data:
+        - `members`: adds the list of members (id and username).
+        - `exclusions`: adds the related exclusions (id, groupId,
+          userId and username of the targeted user, the votes as
+          userId and username, and the creation date).
+      operationId: getGroupById
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: include
+          in: query
+          required: false
+          description: >
+            Related data to embed. Comma-separated list,
+            e.g. `include=members,exclusions`.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum: [members, exclusions]
+          example: [members]
+      responses:
+        '200':
+          description: >
+            Group found. `members` and `exclusions` are only present
+            if requested through `include`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Groups]
+      summary: Rename a group
+      description: |
+        Changes the name of the group. The JWT must belong to a member
+        of the group, otherwise the response is 403 (`NOT_A_MEMBER`).
+
+        Members are managed through `/groups/{groupId}/members`.
+
+        On success, the group is returned with its members and exclusions.
+      operationId: updateGroupById
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupUpdate'
+            example:
+              name: Best friends
+      responses:
+        '200':
+          description: Group renamed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Group name already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      tags: [Groups]
+      summary: Add a member to a group
+      description: >
+        Adds a user to the group. The JWT must belong to a member of the
+        group, otherwise the response is 403 (`NOT_A_MEMBER`).
+        On success, the group is returned with its members and exclusions.
+      operationId: addGroupMember
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupMemberAdd'
+            example:
+              userId: 45
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          description: The group or the user to add does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The user is already a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /groups/{groupId}/members/{userId}:
+    parameters:
+      - name: groupId
+        in: path
+        required: true
+        description: Id of the group
+        schema:
+          type: integer
+        example: 7
+      - name: userId
+        in: path
+        required: true
+        description: Id of the member to remove
+        schema:
+          type: integer
+        example: 45
+
+    delete:
+      tags: [Groups]
+      summary: Remove a member from a group
+      description: |
+        Removes a member from the group (exclusion or voluntary leave).
+        Allowed if at least one of these is true, otherwise 403
+        (`EXCLUSION_NOT_ALLOWED`):
+        1. an exclusion targeting this user has more votes than half
+           of the group members;
+        2. the JWT matches this `userId` (the user leaves the group).
+
+        **Side effects:**
+        - The exclusions of this group targeting the removed member are
+          deleted.
+        - The votes of the removed member in the exclusions of this group
+          are deleted.
+        - If the group then has fewer than 3 members, it is automatically
+          deleted (see the 204 response). All exclusions linked to the
+          group and all bombs targeting the group are also deleted.
+
+        On success, the group is returned with its members and exclusions.
+      operationId: removeGroupMember
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Member removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupFull'
+        '204':
+          description: >
+            The member was removed and the group fell below 3 members, so
+            it was automatically deleted. No body.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The removal is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: EXCLUSION_NOT_ALLOWED
+                message: Not enough votes to exclude this user
+        '404':
+          description: The group does not exist, or the user is not a member of it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /exclusions:
+    post:
+      tags: [Exclusions]
+      summary: Create an exclusion
+      description: |
+        Creates an exclusion targeting a user in a group. The id from
+        the JWT is automatically added to the votes. On success, the
+        exclusion is returned.
+
+        Rules:
+        - The JWT must belong to a member of the group, otherwise 403
+          (`NOT_A_MEMBER`).
+        - The targeted user must be a member of the group, otherwise
+          422 (`TARGET_NOT_A_MEMBER`).
+        - Only one exclusion can exist for a given user in a given
+          group, otherwise 409 (`EXCLUSION_ALREADY_EXISTS`).
+      operationId: createExclusion
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExclusionCreate'
+            example:
+              groupId: 7
+              userId: 45
+      responses:
+        '201':
+          description: Exclusion created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExclusionDetail'
+              example:
+                id: 3
+                groupId: 7
+                userId: 45
+                username: bob
+                votes:
+                  - userId: 42
+                    username: marie
+                createdAt: '2026-12-09T11:13:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          description: The group or the targeted user does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: An exclusion already targets this user in this group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: EXCLUSION_ALREADY_EXISTS
+                message: This user is already targeted by an exclusion in this group
+        '422':
+          description: The targeted user is not a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: TARGET_NOT_A_MEMBER
+                message: The targeted user must be a member of the group
+
+  /exclusions/{exclusionId}:
+    parameters:
+      - name: exclusionId
+        in: path
+        required: true
+        description: Id of the exclusion
+        schema:
+          type: integer
+        example: 3
+
+    delete:
+      tags: [Exclusions]
+      summary: Delete an exclusion
+      description: |
+        Deletes the exclusion. An exclusion that still has voters
+        cannot be deleted, otherwise the response is 409
+        (`VOTERS_REMAINING`).
+      operationId: deleteExclusionById
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Exclusion deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The exclusion still has voters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: VOTERS_REMAINING
+                message: An exclusion with voters cannot be deleted
+
+  /exclusions/{exclusionId}/votes:
+    parameters:
+      - name: exclusionId
+        in: path
+        required: true
+        description: Id of the exclusion
+        schema:
+          type: integer
+        example: 3
+
+    post:
+      tags: [Exclusions]
+      summary: Vote in an exclusion
+      description: |
+        Adds the vote of the user identified by the JWT. No request body.
+        The JWT must belong to a member of the exclusion's group, and
+        the user must not have voted already. On success, the exclusion
+        is returned.
+      operationId: addExclusionVote
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Vote added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExclusionDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The user has already voted in this exclusion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ALREADY_VOTED
+                message: You have already voted in this exclusion
+
+  /exclusions/{exclusionId}/votes/{userId}:
+    parameters:
+      - name: exclusionId
+        in: path
+        required: true
+        description: Id of the exclusion
+        schema:
+          type: integer
+        example: 3
+      - name: userId
+        in: path
+        required: true
+        description: Id of the voter. Must match the id in the JWT.
+        schema:
+          type: integer
+        example: 42
+
+    delete:
+      tags: [Exclusions]
+      summary: Remove your vote from an exclusion
+      description: |
+        Removes the vote of the user. Three rules apply:
+        1. `userId` must match the id in the JWT, otherwise 403
+           (`USER_MISMATCH`).
+        2. The user must be a member of the exclusion's group, otherwise
+           403 (`NOT_A_MEMBER`).
+        3. The user must be in the list of voters, otherwise 404
+           (`NOT_A_VOTER`).
+
+        On success, the exclusion is returned. It is not deleted
+        automatically when the last vote is removed.
+      operationId: removeExclusionVote
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Vote removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExclusionDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The removal is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                userMismatch:
+                  summary: userId does not match the JWT
+                  value:
+                    code: USER_MISMATCH
+                    message: You can only remove your own vote
+                notAMember:
+                  summary: The user is not a member of the group
+                  value:
+                    code: NOT_A_MEMBER
+                    message: Only a member of the group can do this
+        '404':
+          description: The exclusion does not exist, or the user has not voted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_VOTER
+                message: This user has not voted in this exclusion
+
+  /users/{userId}/enemies:
+    get:
+      tags: [Enemies]
+      summary: Get all enemies of a user
+      description: >
+        Returns all enemies of the user, with the id of the enmity link
+        (`enemyId`) and the `userId` and `username` of each enemy.
+      operationId: getUserEnemies
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Id of the user
+          schema:
+            type: integer
+          example: 42
+      responses:
+        '200':
+          description: List of enemies (empty if none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EnemyOfUser'
+              example:
+                - enemyId: 5
+                  userId: 45
+                  username: bob
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /enemies:
+    post:
+      tags: [Enemies]
+      summary: Create an enmity link
+      description: |
+        Creates an enmity link between the user identified by the JWT
+        and the user given in the body. On success, the link is returned
+        with the id and username of both users.
+
+        Rules:
+        - The given `userId` must not be the id in the JWT, otherwise
+          422 (`CANNOT_BE_OWN_ENEMY`).
+        - No enmity link may already exist between these two users
+          (in either direction), otherwise 409 (`ENEMY_ALREADY_EXISTS`).
+        - The given user must exist, otherwise 404.
+      operationId: createEnemy
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnemyCreate'
+            example:
+              userId: 45
+      responses:
+        '201':
+          description: Enmity link created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enemy'
+              example:
+                id: 5
+                user1:
+                  userId: 42
+                  username: marie
+                user2:
+                  userId: 45
+                  username: bob
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The given user does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: An enmity link already exists between these two users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ENEMY_ALREADY_EXISTS
+                message: These users are already enemies
+        '422':
+          description: The given userId is the one of the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CANNOT_BE_OWN_ENEMY
+                message: You cannot be your own enemy
+
+  /enemies/{enemyId}:
+    parameters:
+      - name: enemyId
+        in: path
+        required: true
+        description: Id of the enmity link
+        schema:
+          type: integer
+        example: 5
+
+    delete:
+      tags: [Enemies]
+      summary: Delete an enmity link
+      description: >
+        Deletes the enmity link. The id in the JWT must match one of the
+        two users of the link, otherwise 403 (`NOT_PART_OF_LINK`).
+      operationId: deleteEnemyById
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Enmity link deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to one of the two users of the link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_PART_OF_LINK
+                message: You are not part of this enmity link
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /bombs:
+    get:
+      tags: [Bombs]
+      summary: Get bombs
+      description: >
+        Returns all bombs. The optional query parameters filter the result:
+        `user` (owner), `victim`, `target`
+        (user present in the targets). When several filters are given, they
+        are combined (AND). If the user given in `user`, `victim` or `target`
+        does not exist, the response is 404.
+
+        Pagination is optional. Without `page` and `pageSize`, the response
+        is an array of bombs. If either parameter is provided, the response
+        includes pagination metadata and a `data` array. If only one
+        parameter is provided, the other defaults to `page=1` or
+        `pageSize=10`.
+      operationId: getBombs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user
+          in: query
+          required: false
+          description: Only bombs whose owner has this id.
+          schema:
+            type: integer
+          example: 42
+        - name: victim
+          in: query
+          required: false
+          description: Only bombs whose victim (explosion) has this id.
+          schema:
+            type: integer
+          example: 45
+        - name: target
+          in: query
+          required: false
+          description: Only bombs whose targets contain this user id.
+          schema:
+            type: integer
+          example: 45
+        - name: page
+          in: query
+          required: false
+          description: >
+            Page number (starts at 1; defaults to 1 when `pageSize` is
+            provided alone).
+          schema:
+            type: integer
+            minimum: 1
+          example: 1
+        - name: pageSize
+          in: query
+          required: false
+          description: >
+            Number of bombs per page (defaults to 10 when `page` is provided
+            alone).
+          schema:
+            type: integer
+            minimum: 1
+          example: 10
+      responses:
+        '200':
+          description: >
+            Without pagination parameters, returns an array of bombs. When
+            either `page` or `pageSize` is provided, returns pagination
+            metadata and the page's bombs in `data`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/Bomb'
+                  - type: object
+                    required: [page, pageSize, totalElements, data]
+                    properties:
+                      page:
+                        type: integer
+                        minimum: 1
+                      pageSize:
+                        type: integer
+                        minimum: 1
+                      totalElements:
+                        type: integer
+                        minimum: 0
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Bomb'
+              examples:
+                unpaginated:
+                  summary: Unpaginated results
+                  value:
+                    - id: 12
+                      createdAt: '2026-12-16T08:00:00Z'
+                      name: Ambush
+                      message: Watch your step!
+                      targets: []
+                      owner:
+                        userId: 42
+                        username: marie
+                paginated:
+                  summary: Paginated results
+                  value:
+                    page: 1
+                    pageSize: 10
+                    totalElements: 35
+                    data:
+                      - id: 12
+                        createdAt: '2026-12-16T08:00:00Z'
+                        name: Ambush
+                        message: Watch your step!
+                        targets: []
+                        owner:
+                          userId: 42
+                          username: marie
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The user given in `user`, `victim` or `target` does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      tags: [Bombs]
+      summary: Create a bomb
+      description: |
+        Creates a bomb. The JSON body contains a required name and message,
+        and optionally a target group. The owner is the user identified by
+        the JWT. On success, the bomb is returned.
+
+        The `targets` of the bomb are computed on every read:
+        - the current members of the target group, if `groupId` is given;
+        - otherwise, all the current enemies of the owner.
+
+        If `groupId` is given, the JWT must belong to a member of this
+        group, otherwise 403 (`NOT_A_MEMBER`).
+
+        A user can create at most 10 bombs per day. The daily count resets
+        each day; creating an 11th bomb that day returns 409
+        (`DAILY_BOMB_CREATION_LIMIT_REACHED`).
+      operationId: createBomb
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BombCreate'
+      responses:
+        '201':
+          description: Bomb created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT does not belong to a member of the target group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_A_MEMBER
+                message: Only a member of the group can do this
+        '404':
+          description: The target group does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The user has reached the daily bomb creation limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: DAILY_BOMB_CREATION_LIMIT_REACHED
+                message: You can create at most 10 bombs per day
+
+  /bombs/{bombId}:
+    parameters:
+      - name: bombId
+        in: path
+        required: true
+        description: Id of the bomb
+        schema:
+          type: integer
+        example: 12
+
+    get:
+      tags: [Bombs]
+      summary: Get a specific bomb
+      description: Returns the bomb.
+      operationId: getBombById
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Bomb found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Bombs]
+      summary: Edit a bomb
+      description: |
+        Edits the name, message and/or target group of a bomb.
+        The JSON body contains only the fields that are changed.
+        Only possible while the bomb is not placed (and therefore has not
+        exploded). The JWT must belong to the owner of the bomb.
+        If `groupId` is given, the targets are computed from this group
+        (see `POST /bombs`).
+
+        Removing data:
+        - `removeGroup=true` removes the target group: the targets become
+          all the enemies of the owner.
+
+        Errors:
+        - 400: `groupId` and `removeGroup=true` are sent together.
+        - 403 (`NOT_OWNER`): the JWT is not the owner.
+        - 403 (`NOT_A_MEMBER`): `groupId` is given and the JWT is not a
+          member of this group.
+        - 409 (`BOMB_ALREADY_PLACED`): the bomb is already placed.
+      operationId: updateBombById
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BombUpdate'
+      responses:
+        '200':
+          description: Bomb updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The JWT is not the owner, or not a member of the target group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notOwner:
+                  summary: The JWT is not the owner
+                  value:
+                    code: NOT_OWNER
+                    message: Only the owner of the bomb can do this
+                notAMember:
+                  summary: The JWT is not a member of the target group
+                  value:
+                    code: NOT_A_MEMBER
+                    message: Only a member of the group can do this
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The bomb is already placed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BOMB_ALREADY_PLACED
+                message: A placed bomb cannot be edited
+
+    delete:
+      tags: [Bombs]
+      summary: Delete a bomb
+      description: |
+        Deletes the bomb only if it has not been placed. A bomb is considered
+        placed when its `placement` field is present; a placed bomb cannot be
+        deleted. The JWT must belong to the owner of the bomb, otherwise 403
+        (`NOT_OWNER`).
+      operationId: deleteBombById
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Bomb deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotBombOwner'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The bomb is already placed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BOMB_ALREADY_PLACED
+                message: A placed bomb cannot be deleted
+
+  /bombs/{bombId}/place:
+    parameters:
+      - name: bombId
+        in: path
+        required: true
+        description: Id of the bomb
+        schema:
+          type: integer
+        example: 12
+
+    put:
+      tags: [Bombs]
+      summary: Place a bomb
+      description: |
+        Places the bomb at the given location. Only possible if the bomb
+        is not placed yet (and therefore has not exploded). The JWT must
+        belong to the owner of the bomb.
+
+        The `armed` flag is set to `false` at placement. The backend sets
+        it to `true` 24 hours after the placement date and time, provided
+        there is no target within 20 m. There is no route for this.
+
+        A user can place at most 10 bombs per day. The daily count resets
+        each day; placing an 11th bomb that day returns 409
+        (`DAILY_BOMB_PLACEMENT_LIMIT_REACHED`).
+
+        Errors:
+        - 403 (`NOT_OWNER`): the JWT is not the owner.
+        - 409 (`BOMB_ALREADY_PLACED`): the bomb is already placed.
+        - 409 (`DAILY_BOMB_PLACEMENT_LIMIT_REACHED`): the daily placement
+          limit has been reached.
+      operationId: placeBomb
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BombPlace'
+            example:
+              location:
+                latitude: 46.7785
+                longitude: 6.6411
+      responses:
+        '200':
+          description: Bomb placed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bomb'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotBombOwner'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The bomb is already placed or the daily placement limit has been reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                alreadyPlaced:
+                  summary: The bomb is already placed
+                  value:
+                    code: BOMB_ALREADY_PLACED
+                    message: This bomb is already placed
+                dailyLimitReached:
+                  summary: The daily placement limit has been reached
+                  value:
+                    code: DAILY_BOMB_PLACEMENT_LIMIT_REACHED
+                    message: You can place at most 10 bombs per day
+
+  /bombs/{loc}/explode:
+    parameters:
+      - name: loc
+        in: path
+        required: true
+        description: >
+          Three locations measured at the same time, encoded as
+          `lat1,lng1,lat2,lng2,lat3,lng3`. A bomb qualifies only if it is
+          within 20 m of all three locations.
+        schema:
+          type: array
+          minItems: 6
+          maxItems: 6
+          items:
+            type: number
+        style: simple
+        explode: false
+        example: [46.7785, 6.6411, 46.7786, 6.6412, 46.7784, 6.6410]
+
+    put:
+      tags: [Bombs]
+      summary: Explode nearby bombs for the authenticated user
+      description: |
+        No request body. The authenticated user is identified by the JWT.
+        The route finds placed bombs that target this user and are within
+        20 m of each of the three locations in `loc`. The three locations
+        must have been measured at the same time.
+
+        Matching bombs explode. Only bombs that have exploded are returned.
+        If no bombs have exploded, the response is an empty array.
+      operationId: explodeNearbyBombs
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Bombs that have exploded (empty if none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Bomb'
+              examples:
+                exploded:
+                  summary: Bombs that exploded
+                  value:
+                    - id: 12
+                      createdAt: '2026-12-14T08:00:00Z'
+                      name: Ambush
+                      message: Watch your step!
+                      targets:
+                        - userId: 45
+                          username: bob
+                      owner:
+                        userId: 42
+                        username: marie
+                      placement:
+                        placedAt: '2026-12-14T09:00:00Z'
+                        location:
+                          latitude: 46.7785
+                          longitude: 6.6411
+                        armed: true
+                      explosion:
+                        explodedAt: '2026-12-16T08:00:00Z'
+                        victim:
+                          userId: 45
+                          username: bob
+                        ownerNotified: true
+                        victimNotified: true
+                none:
+                  summary: No bombs exploded
+                  value: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The explosion or notification action is not allowed for this user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                ownerCannotBeVictim:
+                  summary: The owner tries to trigger the explosion
+                  value:
+                    code: OWNER_CANNOT_BE_VICTIM
+                    message: The owner cannot be the victim of their own bomb
+                notOwnerOrVictim:
+                  summary: The explosion exists, JWT is neither owner nor victim
+                  value:
+                    code: NOT_OWNER_OR_VICTIM
+                    message: Only the owner or the victim can do this
+        '409':
+          description: A matching bomb is not in a state that allows the explosion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                notArmed:
+                  summary: The bomb is placed but not armed yet
+                  value:
+                    code: BOMB_NOT_ARMED
+                    message: The bomb must be armed to explode
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      required: [id, username, password]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Unique
+        password:
+          type: string
+          description: Password hash
+    UserCreate:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          description: Unique
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          description: Password in clear text, hashed by the server (use HTTPS)
+    UserSummary:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Unique
+    UserUpdate:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          description: Unique
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          description: New password in clear text, hashed by the server (use HTTPS)
+    Error:
+      type: object
+      required: [message]
+      properties:
+        code:
+          type: string
+          description: Optional machine-readable error code
+        message:
+          type: string
+    LoginRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    LoginResponse:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: JWT to send as a Bearer token
+    GroupSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          description: Unique
+    GroupDetail:
+      description: Group with optional embedded data (see `include`)
+      allOf:
+        - $ref: '#/components/schemas/GroupSummary'
+        - type: object
+          properties:
+            members:
+              type: array
+              description: Only present if `include` contains `members`
+              items:
+                $ref: '#/components/schemas/UserSummary'
+            exclusions:
+              type: array
+              description: Only present if `include` contains `exclusions`
+              items:
+                $ref: '#/components/schemas/ExclusionDetail'
+    GroupFull:
+      description: Group with its members and its exclusions
+      allOf:
+        - $ref: '#/components/schemas/GroupSummary'
+        - type: object
+          required: [members, exclusions]
+          properties:
+            members:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserSummary'
+            exclusions:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExclusionDetail'
+    GroupCreate:
+      type: object
+      required: [name, userIds]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: Unique
+        userIds:
+          type: array
+          description: Ids of the members. Must contain at least 3 ids, including the id of the creator (JWT).
+          items:
+            type: integer
+    GroupUpdate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: New group name (unique)
+    ExclusionDetail:
+      type: object
+      required: [id, groupId, userId, username, votes, createdAt]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        groupId:
+          type: integer
+        userId:
+          type: integer
+          description: Id of the targeted user
+        username:
+          type: string
+          description: Username of the targeted user
+        votes:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserRef'
+        createdAt:
+          type: string
+          format: date-time
+    GroupMemberAdd:
+      type: object
+      required: [userId]
+      additionalProperties: false
+      properties:
+        userId:
+          type: integer
+          description: Id of the user to add to the group
+    ExclusionCreate:
+      type: object
+      required: [groupId, userId]
+      additionalProperties: false
+      properties:
+        groupId:
+          type: integer
+          description: Id of the group concerned by the exclusion
+        userId:
+          type: integer
+          description: Id of the user targeted by the exclusion
+    EnemyOfUser:
+      type: object
+      required: [enemyId, userId, username]
+      properties:
+        enemyId:
+          type: integer
+          description: Id of the enmity link
+        userId:
+          type: integer
+          description: Id of the enemy
+        username:
+          type: string
+          description: Username of the enemy
+    EnemyCreate:
+      type: object
+      required: [userId]
+      additionalProperties: false
+      properties:
+        userId:
+          type: integer
+          description: Id of the user to add as an enemy
+    Enemy:
+      type: object
+      required: [id, user1, user2]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user1:
+          $ref: '#/components/schemas/UserRef'
+        user2:
+          $ref: '#/components/schemas/UserRef'
+    UserRef:
+      type: object
+      required: [userId, username]
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+    Location:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+    Bomb:
+      description: Default bomb schema, as manipulated through the API
+      type: object
+      required: [id, createdAt, name, message, targets, owner]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        createdAt:
+          type: string
+          format: date-time
+        name:
+          type: string
+        message:
+          type: string
+        targets:
+          type: array
+          description: >
+            Users targeted by the bomb, computed on every read: the current
+            members of the target group, or the current enemies of the
+            owner if there is no target group. The list can therefore
+            change over time.
+          items:
+            $ref: '#/components/schemas/UserRef'
+        owner:
+          $ref: '#/components/schemas/UserRef'
+        placement:
+          description: Only present if the bomb is placed
+          type: object
+          required: [placedAt, location, armed]
+          properties:
+            placedAt:
+              type: string
+              format: date-time
+            location:
+              $ref: '#/components/schemas/Location'
+            armed:
+              type: boolean
+              description: >
+                Set to true by the backend 24 hours after `placedAt`
+                if there is no target within 20 m.
+        explosion:
+          description: Only present if the bomb has exploded
+          type: object
+          required: [explodedAt, victim, ownerNotified, victimNotified]
+          properties:
+            explodedAt:
+              type: string
+              format: date-time
+            victim:
+              $ref: '#/components/schemas/UserRef'
+            ownerNotified:
+              type: boolean
+            victimNotified:
+              type: boolean
+    BombCreate:
+      type: object
+      required: [name, message]
+      properties:
+        name:
+          type: string
+        message:
+          type: string
+        groupId:
+          type: integer
+          description: >
+            Optional. Id of the target group. If absent, the targets are
+            all the enemies of the owner.
+    BombUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+        message:
+          type: string
+        groupId:
+          type: integer
+          description: >
+            Id of the new target group. Cannot be combined with
+            `removeGroup`.
+        removeGroup:
+          type: boolean
+          default: false
+          description: >
+            Set to `true` to remove the target group. The targets then
+            become all the enemies of the owner.
+    BombPlace:
+      type: object
+      required: [location]
+      additionalProperties: false
+      properties:
+        location:
+          $ref: '#/components/schemas/Location'
+
+  responses:
+    BadRequest:
+      description: Malformed parameter or request body
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing, invalid or expired token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The requested userId is not that of the authenticated user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotBombOwner:
+      description: The JWT does not belong to the owner of the bomb
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: NOT_OWNER
+            message: Only the owner of the bomb can do this
