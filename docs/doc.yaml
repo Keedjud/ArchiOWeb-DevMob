@@ -460,46 +460,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
-    delete:
-      tags: [Groups]
-      summary: Delete an existing group
-      description: |
-        Deletes the group. A group with 3 or more members cannot
-        be deleted, otherwise the response is 409.
-
-        **Side effects** (also applied when the group is deleted
-        automatically after falling below 3 members):
-        - Every exclusion linked to the group is deleted.
-        - Every bomb targeting the group is deleted, and an alert is sent
-          to the owner of each of these bombs.
-      operationId: deleteGroupById
-      security:
-        - bearerAuth: []
-      responses:
-        '204':
-          description: Group deleted
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: The group still has 3 or more members
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /groups/{groupId}/members:
-    parameters:
-      - name: groupId
-        in: path
-        required: true
-        description: Id of the group
-        schema:
-          type: integer
-        example: 7
-
     post:
       tags: [Groups]
       summary: Add a member to a group
@@ -585,8 +545,8 @@ paths:
         - The votes of the removed member in the exclusions of this group
           are deleted.
         - If the group then has fewer than 3 members, it is automatically
-          deleted (see the 204 response and the side effects of
-          `DELETE /groups/{groupId}`).
+          deleted (see the 204 response). All exclusions linked to the
+          group and all bombs targeting the group are also deleted.
 
         On success, the group is returned with its members and exclusions.
       operationId: removeGroupMember
