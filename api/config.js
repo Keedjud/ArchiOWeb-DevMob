@@ -9,6 +9,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error(`PORT must be a port number, got "${process.env.PORT}"`);
 }
 
+// Cost of the bcrypt password hashes. Kept low in tests so that they stay fast.
+export const bcryptCost = env === 'test' ? 4 : 10;
+
 export const databaseUrl =
   process.env.DATABASE_URL ?? 'mongodb://127.0.0.1/bomb';
 

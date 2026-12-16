@@ -9,6 +9,7 @@
     "test": "node --env-file=.env.test --test --test-concurrency=1 --experimental-test-coverage --test-coverage-exclude=tests/**"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
     "express": "^5.2.1",
     "http-errors": "^2.0.1",
     "mongoose": "^9.13.1",
