@@ -208,4 +208,25 @@ En anglais, courts, au présent, préfixés par le type de changement :
 
 ## Backlog et bugs
 
-Les tâches et les bugs sont suivis dans les **issues GitHub** de ce repo, organisées sur un tableau GitHub Projects (À faire / En cours / Terminé). Une PR qui résout une issue la référence avec `Closes #numéro` pour la fermer automatiquement.
+Les tâches et les bugs sont suivis dans les **issues GitHub** de ce repo, organisées sur un tableau GitHub Projects (To do / In progress / In review / Done). Une PR qui résout une issue la référence avec `Closes #numéro` pour la fermer automatiquement.
+
+### Codes des issues
+
+Le titre de chaque issue du backlog commence par un code (ex. `U01 - Register a user (POST /users)`). La lettre indique le sujet :
+
+| Lettre | Sujet                                           |
+| ------ | ----------------------------------------------- |
+| `A`    | Fondations de l'API (configuration, tests, doc) |
+| `B`    | Bombes                                          |
+| `C`    | Décisions à prendre en équipe (_choices_)       |
+| `D`    | Design                                          |
+| `E`    | Ennemis                                         |
+| `F`    | Application mobile (Vue, Capacitor)             |
+| `G`    | Groupes et exclusions                           |
+| `L`    | Livraison                                       |
+| `M`    | Modèles Mongoose                                |
+| `O`    | Organisation                                    |
+| `R`    | Temps réel (WebSocket)                          |
+| `U`    | Utilisateurs et authentification                |
+
+Une issue avec l'icône **Blocked** attend une autre issue, indiquée dans **Relationships**. Sans cette icône, elle peut être prise tout de suite.
