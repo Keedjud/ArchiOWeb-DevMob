@@ -138,4 +138,51 @@ describe('GET /api/v1/users/self', function () {
   });
 });
 
+describe('GET /api/v1/users/:id', function () {
+  let user;
+  let other;
+  beforeEach(async function () {
+    [user, other] = await Promise.all([createUser(), createUser()]);
+  });
+
+  it('should return the public fields of a user', async function () {
+    const res = await supertest(app)
+      .get(`/api/v1/users/${other.id}`)
+      .set('Authorization', bearer(user))
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body, {
+      id: other.id,
+      username: other.username,
+      createdAt: other.createdAt.toISOString(),
+    });
+  });
+
+  it('should respond 400 if the id is malformed', async function () {
+    const res = await supertest(app)
+      .get('/api/v1/users/abc')
+      .set('Authorization', bearer(user))
+      .expect(400);
+
+    assert.equal(res.body.code, 'INVALID_VALUE');
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).get(`/api/v1/users/${other.id}`).expect(401);
+  });
+
+  it('should respond 404 if the user does not exist', async function () {
+    const res = await supertest(app)
+      .get(`/api/v1/users/${new mongoose.Types.ObjectId()}`)
+      .set('Authorization', bearer(user))
+      .expect(404);
+
+    assert.deepEqual(res.body, {
+      code: 'NOT_FOUND',
+      message: 'User not found',
+    });
+  });
+});
+
 after(() => mongoose.disconnect());
