@@ -3,6 +3,7 @@ import express from 'express';
 import packageInfo from '../package.json' with { type: 'json' };
 import authRouter from './auth.js';
 import enemiesRouter from './enemies.js';
+import exclusionsRouter from './exclusions.js';
 import groupsRouter from './groups.js';
 import usersRouter from './users.js';
 
@@ -15,6 +16,7 @@ router.get('/', function (req, res) {
 
 router.use('/', authRouter);
 router.use('/enemies', enemiesRouter);
+router.use('/exclusions', exclusionsRouter);
 router.use('/groups', groupsRouter);
 router.use('/users', usersRouter);
 
