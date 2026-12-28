@@ -1,5 +1,6 @@
 import express from 'express';
 
+import { authenticate } from '../middlewares/auth.js';
 import User from '../models/user.js';
 
 const router = express.Router();
@@ -13,6 +14,11 @@ router.post('/', async function (req, res) {
   });
 
   res.status(201).set('Location', `/api/v1/users/${user.id}`).send(user);
+});
+
+// Returns the authenticated user.
+router.get('/self', authenticate, function (req, res) {
+  res.send(req.currentUser);
 });
 
 export default router;

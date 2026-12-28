@@ -5,9 +5,10 @@ import mongoose from 'mongoose';
 import supertest from 'supertest';
 
 import app from '../app.js';
+import RevokedToken from '../models/revoked-token.js';
 import User from '../models/user.js';
 import { createUser } from './factories.js';
-import { cleanUpDatabase } from './utils.js';
+import { bearer, cleanUpDatabase } from './utils.js';
 
 // Builds the unique index before the uniqueness tests run.
 before(() => User.init());
@@ -64,6 +65,76 @@ describe('POST /api/v1/users', function () {
       .expect(409);
 
     assert.equal(res.body.code, 'ALREADY_EXISTS');
+  });
+});
+
+// This route is also the one that tests the authentication middleware.
+describe('GET /api/v1/users/self', function () {
+  let user;
+  beforeEach(async function () {
+    user = await createUser();
+  });
+
+  it('should return the authenticated user', async function () {
+    const res = await supertest(app)
+      .get('/api/v1/users/self')
+      .set('Authorization', bearer(user))
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body, {
+      id: user.id,
+      username: user.username,
+      createdAt: user.createdAt.toISOString(),
+    });
+  });
+
+  it('should respond 401 without a token', async function () {
+    const res = await supertest(app).get('/api/v1/users/self').expect(401);
+
+    assert.equal(res.body.code, 'UNAUTHORIZED');
+    assert.equal(res.get('WWW-Authenticate'), 'Bearer');
+  });
+
+  it('should respond 401 if the token is invalid', async function () {
+    const res = await supertest(app)
+      .get('/api/v1/users/self')
+      .set('Authorization', 'Bearer not-a-token')
+      .expect(401);
+
+    assert.equal(res.body.code, 'UNAUTHORIZED');
+  });
+
+  it('should respond 401 if the token has expired', async function () {
+    const res = await supertest(app)
+      .get('/api/v1/users/self')
+      .set('Authorization', bearer(user, { expiresIn: -1 }))
+      .expect(401);
+
+    assert.equal(res.body.code, 'UNAUTHORIZED');
+  });
+
+  it('should respond 401 if the token is revoked', async function () {
+    await RevokedToken.create({
+      jti: 'revoked-id',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    const res = await supertest(app)
+      .get('/api/v1/users/self')
+      .set('Authorization', bearer(user, { jwtid: 'revoked-id' }))
+      .expect(401);
+
+    assert.equal(res.body.code, 'UNAUTHORIZED');
+  });
+
+  it('should respond 401 if the user no longer exists', async function () {
+    await user.deleteOne();
+    const res = await supertest(app)
+      .get('/api/v1/users/self')
+      .set('Authorization', bearer(user))
+      .expect(401);
+
+    assert.equal(res.body.code, 'UNAUTHORIZED');
   });
 });
 
