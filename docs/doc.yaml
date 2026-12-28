@@ -11,8 +11,8 @@ paths:
       tags: [Users]
       summary: Get the authenticated user's profile
       description: >
-        Returns the id, username and password of the user identified
-        by the JWT. No parameter is needed, the user is read from the token.
+        Returns the id and username of the user identified by the JWT.
+        No parameter is needed, the user is read from the token.
       operationId: getCurrentUser
       security:
         - bearerAuth: []
@@ -22,11 +22,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserSummary'
               example:
-                id: 42
+                id: '6650a1b2c3d4e5f6a7b80042'
                 username: alex
-                password: '$2b$12$fakeExampleHash'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -46,8 +45,8 @@ paths:
           required: true
           description: Id of the user
           schema:
-            type: integer
-          example: 42
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80042'
       responses:
         '200':
           description: User found
@@ -56,7 +55,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserSummary'
               example:
-                id: 42
+                id: '6650a1b2c3d4e5f6a7b80042'
                 username: marie
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -81,8 +80,8 @@ paths:
           required: true
           description: Id of the authenticated user
           schema:
-            type: integer
-          example: 42
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80042'
       requestBody:
         required: true
         content:
@@ -100,7 +99,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserSummary'
               example:
-                id: 42
+                id: '6650a1b2c3d4e5f6a7b80042'
                 username: marie_new
         '400':
           description: Malformed userId or invalid request body
@@ -143,8 +142,8 @@ paths:
           required: true
           description: Id of the authenticated user
           schema:
-            type: integer
-          example: 42
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80042'
       responses:
         '204':
           description: User and all related data deleted
@@ -162,7 +161,8 @@ paths:
       tags: [Users]
       summary: Create a new user
       description: >
-        Creates a new user and returns it, including the password hash.
+        Creates a new user and returns it. The password is never
+        returned.
       operationId: createUser
       security: []
       requestBody:
@@ -180,11 +180,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserSummary'
               example:
-                id: 42
+                id: '6650a1b2c3d4e5f6a7b80042'
                 username: marie
-                password: '$2b$12$fakeExampleHash'
         '400':
           description: Invalid request body
           content:
@@ -259,7 +258,8 @@ paths:
       tags: [Groups]
       summary: Get all groups
       description: >
-        Returns all existing groups (id and name only). If the `user` query
+        Returns all existing groups (id, name and number of members). If
+        the `user` query
         parameter is provided, only the groups
         containing this user are returned. If the user given in `user`
         does not exist, the response is 404.
@@ -272,8 +272,8 @@ paths:
           required: false
           description: Id of a user. Only the groups containing this user are returned.
           schema:
-            type: integer
-          example: 42
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80042'
       responses:
         '200':
           description: List of groups (empty if none match)
@@ -282,7 +282,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/GroupSummary'
+                  $ref: '#/components/schemas/GroupListItem'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -313,7 +313,12 @@ paths:
               $ref: '#/components/schemas/GroupCreate'
             example:
               name: Friends
-              userIds: [42, 43, 44]
+              userIds:
+                [
+                  '6650a1b2c3d4e5f6a7b80042',
+                  '6650a1b2c3d4e5f6a7b80043',
+                  '6650a1b2c3d4e5f6a7b80044',
+                ]
       responses:
         '201':
           description: Group created
@@ -362,8 +367,8 @@ paths:
         required: true
         description: Id of the group
         schema:
-          type: integer
-        example: 7
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80007'
 
     get:
       tags: [Groups]
@@ -477,7 +482,7 @@ paths:
             schema:
               $ref: '#/components/schemas/GroupMemberAdd'
             example:
-              userId: 45
+              userId: '6650a1b2c3d4e5f6a7b80045'
       responses:
         '201':
           description: Member added
@@ -518,15 +523,15 @@ paths:
         required: true
         description: Id of the group
         schema:
-          type: integer
-        example: 7
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80007'
       - name: userId
         in: path
         required: true
         description: Id of the member to remove
         schema:
-          type: integer
-        example: 45
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80045'
 
     delete:
       tags: [Groups]
@@ -599,6 +604,8 @@ paths:
           422 (`TARGET_NOT_A_MEMBER`).
         - Only one exclusion can exist for a given user in a given
           group, otherwise 409 (`EXCLUSION_ALREADY_EXISTS`).
+        - A user cannot request their own exclusion (the creator votes
+          for it automatically), otherwise 422 (`OWN_EXCLUSION`).
       operationId: createExclusion
       security:
         - bearerAuth: []
@@ -609,8 +616,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ExclusionCreate'
             example:
-              groupId: 7
-              userId: 45
+              groupId: '6650a1b2c3d4e5f6a7b80007'
+              userId: '6650a1b2c3d4e5f6a7b80045'
       responses:
         '201':
           description: Exclusion created
@@ -619,12 +626,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ExclusionDetail'
               example:
-                id: 3
-                groupId: 7
-                userId: 45
+                id: '6650a1b2c3d4e5f6a7b80003'
+                groupId: '6650a1b2c3d4e5f6a7b80007'
+                userId: '6650a1b2c3d4e5f6a7b80045'
                 username: bob
                 votes:
-                  - userId: 42
+                  - userId: '6650a1b2c3d4e5f6a7b80042'
                     username: marie
                 createdAt: '2026-12-09T11:13:00Z'
         '400':
@@ -656,53 +663,24 @@ paths:
                 code: EXCLUSION_ALREADY_EXISTS
                 message: This user is already targeted by an exclusion in this group
         '422':
-          description: The targeted user is not a member of the group
+          description: >
+            The targeted user is not a member of the group, or is the
+            authenticated user
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: TARGET_NOT_A_MEMBER
-                message: The targeted user must be a member of the group
-
-  /exclusions/{exclusionId}:
-    parameters:
-      - name: exclusionId
-        in: path
-        required: true
-        description: Id of the exclusion
-        schema:
-          type: integer
-        example: 3
-
-    delete:
-      tags: [Exclusions]
-      summary: Delete an exclusion
-      description: |
-        Deletes the exclusion. An exclusion that still has voters
-        cannot be deleted, otherwise the response is 409
-        (`VOTERS_REMAINING`).
-      operationId: deleteExclusionById
-      security:
-        - bearerAuth: []
-      responses:
-        '204':
-          description: Exclusion deleted
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: The exclusion still has voters
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: VOTERS_REMAINING
-                message: An exclusion with voters cannot be deleted
+              examples:
+                targetNotAMember:
+                  summary: The targeted user is not a member of the group
+                  value:
+                    code: TARGET_NOT_A_MEMBER
+                    message: The targeted user must be a member of the group
+                ownExclusion:
+                  summary: The authenticated user targets themselves
+                  value:
+                    code: OWN_EXCLUSION
+                    message: You cannot vote for your own exclusion
 
   /exclusions/{exclusionId}/votes:
     parameters:
@@ -711,17 +689,18 @@ paths:
         required: true
         description: Id of the exclusion
         schema:
-          type: integer
-        example: 3
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80003'
 
     post:
       tags: [Exclusions]
       summary: Vote in an exclusion
       description: |
         Adds the vote of the user identified by the JWT. No request body.
-        The JWT must belong to a member of the exclusion's group, and
-        the user must not have voted already. On success, the exclusion
-        is returned.
+        The JWT must belong to a member of the exclusion's group, the
+        user must not have voted already, and a user cannot vote for
+        their own exclusion (422, `OWN_EXCLUSION`). On success, the
+        exclusion is returned.
       operationId: addExclusionVote
       security:
         - bearerAuth: []
@@ -756,6 +735,15 @@ paths:
               example:
                 code: ALREADY_VOTED
                 message: You have already voted in this exclusion
+        '422':
+          description: The user is the target of the exclusion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: OWN_EXCLUSION
+                message: You cannot vote for your own exclusion
 
   /exclusions/{exclusionId}/votes/{userId}:
     parameters:
@@ -764,15 +752,15 @@ paths:
         required: true
         description: Id of the exclusion
         schema:
-          type: integer
-        example: 3
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80003'
       - name: userId
         in: path
         required: true
         description: Id of the voter. Must match the id in the JWT.
         schema:
-          type: integer
-        example: 42
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80042'
 
     delete:
       tags: [Exclusions]
@@ -786,8 +774,9 @@ paths:
         3. The user must be in the list of voters, otherwise 404
            (`NOT_A_VOTER`).
 
-        On success, the exclusion is returned. It is not deleted
-        automatically when the last vote is removed.
+        On success, the exclusion is returned. When the last vote is
+        removed, the exclusion is deleted automatically and the response
+        is 204 with no body.
       operationId: removeExclusionVote
       security:
         - bearerAuth: []
@@ -798,6 +787,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExclusionDetail'
+        '204':
+          description: >
+            That was the last vote: the exclusion was deleted. No body.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -845,8 +837,8 @@ paths:
           required: true
           description: Id of the user
           schema:
-            type: integer
-          example: 42
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80042'
       responses:
         '200':
           description: List of enemies (empty if none)
@@ -857,8 +849,8 @@ paths:
                 items:
                   $ref: '#/components/schemas/EnemyOfUser'
               example:
-                - enemyId: 5
-                  userId: 45
+                - enemyId: '6650a1b2c3d4e5f6a7b80005'
+                  userId: '6650a1b2c3d4e5f6a7b80045'
                   username: bob
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -892,7 +884,7 @@ paths:
             schema:
               $ref: '#/components/schemas/EnemyCreate'
             example:
-              userId: 45
+              userId: '6650a1b2c3d4e5f6a7b80045'
       responses:
         '201':
           description: Enmity link created
@@ -901,12 +893,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Enemy'
               example:
-                id: 5
+                id: '6650a1b2c3d4e5f6a7b80005'
                 user1:
-                  userId: 42
+                  userId: '6650a1b2c3d4e5f6a7b80042'
                   username: marie
                 user2:
-                  userId: 45
+                  userId: '6650a1b2c3d4e5f6a7b80045'
                   username: bob
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -944,8 +936,8 @@ paths:
         required: true
         description: Id of the enmity link
         schema:
-          type: integer
-        example: 5
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80005'
 
     delete:
       tags: [Enemies]
@@ -986,6 +978,10 @@ paths:
         are combined (AND). If the user given in `user`, `victim` or `target`
         does not exist, the response is 404.
 
+        A bomb that does not belong to the authenticated user and has not
+        exploded yet is returned without `placement`, so that nobody can
+        find out in advance where a bomb targeting them is.
+
         Pagination is optional. Without `page` and `pageSize`, the response
         is an array of bombs. If either parameter is provided, the response
         includes pagination metadata and a `data` array. If only one
@@ -1000,22 +996,22 @@ paths:
           required: false
           description: Only bombs whose owner has this id.
           schema:
-            type: integer
-          example: 42
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80042'
         - name: victim
           in: query
           required: false
           description: Only bombs whose victim (explosion) has this id.
           schema:
-            type: integer
-          example: 45
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80045'
         - name: target
           in: query
           required: false
           description: Only bombs whose targets contain this user id.
           schema:
-            type: integer
-          example: 45
+            type: string
+          example: '6650a1b2c3d4e5f6a7b80045'
         - name: page
           in: query
           required: false
@@ -1069,13 +1065,13 @@ paths:
                 unpaginated:
                   summary: Unpaginated results
                   value:
-                    - id: 12
+                    - id: '6650a1b2c3d4e5f6a7b80012'
                       createdAt: '2026-12-16T08:00:00Z'
                       name: Ambush
                       message: Watch your step!
                       targets: []
                       owner:
-                        userId: 42
+                        userId: '6650a1b2c3d4e5f6a7b80042'
                         username: marie
                 paginated:
                   summary: Paginated results
@@ -1084,13 +1080,13 @@ paths:
                     pageSize: 10
                     totalElements: 35
                     data:
-                      - id: 12
+                      - id: '6650a1b2c3d4e5f6a7b80012'
                         createdAt: '2026-12-16T08:00:00Z'
                         name: Ambush
                         message: Watch your step!
                         targets: []
                         owner:
-                          userId: 42
+                          userId: '6650a1b2c3d4e5f6a7b80042'
                           username: marie
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -1173,8 +1169,8 @@ paths:
         required: true
         description: Id of the bomb
         schema:
-          type: integer
-        example: 12
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80012'
 
     get:
       tags: [Bombs]
@@ -1306,8 +1302,8 @@ paths:
         required: true
         description: Id of the bomb
         schema:
-          type: integer
-        example: 12
+          type: string
+        example: '6650a1b2c3d4e5f6a7b80012'
 
     put:
       tags: [Bombs]
@@ -1404,8 +1400,10 @@ paths:
         20 m of each of the three locations in `loc`. The three locations
         must have been measured at the same time.
 
-        Matching bombs explode. Only bombs that have exploded are returned.
-        If no bombs have exploded, the response is an empty array.
+        Matching bombs explode, provided they are armed and the user is
+        not their owner; other bombs are simply ignored. Only bombs that
+        have exploded are returned. If no bombs have exploded, the
+        response is an empty array.
       operationId: explodeNearbyBombs
       security:
         - bearerAuth: []
@@ -1422,15 +1420,15 @@ paths:
                 exploded:
                   summary: Bombs that exploded
                   value:
-                    - id: 12
+                    - id: '6650a1b2c3d4e5f6a7b80012'
                       createdAt: '2026-12-14T08:00:00Z'
                       name: Ambush
                       message: Watch your step!
                       targets:
-                        - userId: 45
+                        - userId: '6650a1b2c3d4e5f6a7b80045'
                           username: bob
                       owner:
-                        userId: 42
+                        userId: '6650a1b2c3d4e5f6a7b80042'
                         username: marie
                       placement:
                         placedAt: '2026-12-14T09:00:00Z'
@@ -1441,7 +1439,7 @@ paths:
                       explosion:
                         explodedAt: '2026-12-16T08:00:00Z'
                         victim:
-                          userId: 45
+                          userId: '6650a1b2c3d4e5f6a7b80045'
                           username: bob
                         ownerNotified: true
                         victimNotified: true
@@ -1452,35 +1450,6 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: The explosion or notification action is not allowed for this user
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                ownerCannotBeVictim:
-                  summary: The owner tries to trigger the explosion
-                  value:
-                    code: OWNER_CANNOT_BE_VICTIM
-                    message: The owner cannot be the victim of their own bomb
-                notOwnerOrVictim:
-                  summary: The explosion exists, JWT is neither owner nor victim
-                  value:
-                    code: NOT_OWNER_OR_VICTIM
-                    message: Only the owner or the victim can do this
-        '409':
-          description: A matching bomb is not in a state that allows the explosion
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                notArmed:
-                  summary: The bomb is placed but not armed yet
-                  value:
-                    code: BOMB_NOT_ARMED
-                    message: The bomb must be armed to explode
 
 components:
   securitySchemes:
@@ -1490,19 +1459,6 @@ components:
       bearerFormat: JWT
 
   schemas:
-    User:
-      type: object
-      required: [id, username, password]
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        username:
-          type: string
-          description: Unique
-        password:
-          type: string
-          description: Password hash
     UserCreate:
       type: object
       required: [username, password]
@@ -1521,7 +1477,7 @@ components:
       required: [id, username]
       properties:
         id:
-          type: integer
+          type: string
           readOnly: true
         username:
           type: string
@@ -1571,11 +1527,22 @@ components:
       required: [id, name]
       properties:
         id:
-          type: integer
+          type: string
           readOnly: true
         name:
           type: string
           description: Unique
+    GroupListItem:
+      description: Group as returned by the list of groups
+      allOf:
+        - $ref: '#/components/schemas/GroupSummary'
+        - type: object
+          required: [memberCount]
+          properties:
+            memberCount:
+              type: integer
+              minimum: 0
+              description: Number of members of the group
     GroupDetail:
       description: Group with optional embedded data (see `include`)
       allOf:
@@ -1619,7 +1586,7 @@ components:
           type: array
           description: Ids of the members. Must contain at least 3 ids, including the id of the creator (JWT).
           items:
-            type: integer
+            type: string
     GroupUpdate:
       type: object
       required: [name]
@@ -1633,12 +1600,12 @@ components:
       required: [id, groupId, userId, username, votes, createdAt]
       properties:
         id:
-          type: integer
+          type: string
           readOnly: true
         groupId:
-          type: integer
+          type: string
         userId:
-          type: integer
+          type: string
           description: Id of the targeted user
         username:
           type: string
@@ -1656,7 +1623,7 @@ components:
       additionalProperties: false
       properties:
         userId:
-          type: integer
+          type: string
           description: Id of the user to add to the group
     ExclusionCreate:
       type: object
@@ -1664,20 +1631,20 @@ components:
       additionalProperties: false
       properties:
         groupId:
-          type: integer
+          type: string
           description: Id of the group concerned by the exclusion
         userId:
-          type: integer
+          type: string
           description: Id of the user targeted by the exclusion
     EnemyOfUser:
       type: object
       required: [enemyId, userId, username]
       properties:
         enemyId:
-          type: integer
+          type: string
           description: Id of the enmity link
         userId:
-          type: integer
+          type: string
           description: Id of the enemy
         username:
           type: string
@@ -1688,14 +1655,14 @@ components:
       additionalProperties: false
       properties:
         userId:
-          type: integer
+          type: string
           description: Id of the user to add as an enemy
     Enemy:
       type: object
       required: [id, user1, user2]
       properties:
         id:
-          type: integer
+          type: string
           readOnly: true
         user1:
           $ref: '#/components/schemas/UserRef'
@@ -1706,7 +1673,7 @@ components:
       required: [userId, username]
       properties:
         userId:
-          type: integer
+          type: string
         username:
           type: string
     Location:
@@ -1725,7 +1692,7 @@ components:
       required: [id, createdAt, name, message, targets, owner]
       properties:
         id:
-          type: integer
+          type: string
           readOnly: true
         createdAt:
           type: string
@@ -1746,7 +1713,9 @@ components:
         owner:
           $ref: '#/components/schemas/UserRef'
         placement:
-          description: Only present if the bomb is placed
+          description: >
+            Only present if the bomb is placed, and hidden if the bomb
+            belongs to someone else and has not exploded yet
           type: object
           required: [placedAt, location, armed]
           properties:
@@ -1783,7 +1752,7 @@ components:
         message:
           type: string
         groupId:
-          type: integer
+          type: string
           description: >
             Optional. Id of the target group. If absent, the targets are
             all the enemies of the owner.
@@ -1796,7 +1765,7 @@ components:
         message:
           type: string
         groupId:
-          type: integer
+          type: string
           description: >
             Id of the new target group. Cannot be combined with
             `removeGroup`.
