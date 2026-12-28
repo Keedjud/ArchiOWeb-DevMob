@@ -15,6 +15,9 @@ export const bcryptCost = env === 'test' ? 4 : 10;
 export const databaseUrl =
   process.env.DATABASE_URL ?? 'mongodb://127.0.0.1/bomb';
 
+// How long a user stays logged in.
+export const jwtLifetime = '30d';
+
 // Secret used to sign authentication tokens. It is mandatory in production:
 // a default secret there would let anyone forge tokens.
 export const jwtSecret =
