@@ -443,6 +443,36 @@ describe('DELETE /api/v1/groups/:id/members/:userId', function () {
     assert.equal(await Group.findById(small.id), null);
   });
 
+  it('should exclude a member with more than half of the votes', async function () {
+    await Exclusion.create({
+      group: group.id,
+      excluded: bob.id,
+      votes: [marie.id, zoe.id, stranger.id],
+    });
+    const res = await supertest(app)
+      .delete(`/api/v1/groups/${group.id}/members/${bob.id}`)
+      .set('Authorization', bearer(marie))
+      .expect(200);
+
+    assert.deepEqual(res.body.members, membersJson(marie, zoe, stranger));
+    assert.equal(await Exclusion.countDocuments(), 0);
+  });
+
+  it('should respond 403 with exactly half of the votes', async function () {
+    await Exclusion.create({
+      group: group.id,
+      excluded: bob.id,
+      votes: [marie.id, zoe.id],
+    });
+    const res = await supertest(app)
+      .delete(`/api/v1/groups/${group.id}/members/${bob.id}`)
+      .set('Authorization', bearer(marie))
+      .expect(403);
+
+    assert.equal(res.body.code, 'EXCLUSION_NOT_ALLOWED');
+    assert.equal((await Group.findById(group.id)).members.length, 4);
+  });
+
   it('should respond 400 if the user id is malformed', async function () {
     const res = await supertest(app)
       .delete(`/api/v1/groups/${group.id}/members/abc`)

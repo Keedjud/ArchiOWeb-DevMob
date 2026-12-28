@@ -50,3 +50,14 @@ export async function removeMember(group, userId) {
 
   return updated;
 }
+
+// Tells whether more than half of the members voted to exclude this one.
+export async function isExclusionApproved(group, userId) {
+  const exclusion = await Exclusion.findOne({
+    group: group._id,
+    excluded: userId,
+  });
+  return (
+    Boolean(exclusion) && exclusion.votes.length > group.members.length / 2
+  );
+}

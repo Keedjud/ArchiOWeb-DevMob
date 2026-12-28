@@ -12,7 +12,12 @@ import {
 import Group from '../models/group.js';
 import User from '../models/user.js';
 import { toGroup } from '../serializers.js';
-import { isMember, removeMember, requireMember } from '../services/groups.js';
+import {
+  isExclusionApproved,
+  isMember,
+  removeMember,
+  requireMember,
+} from '../services/groups.js';
 
 const router = express.Router();
 
@@ -141,8 +146,10 @@ router.delete(
         code: 'NOT_FOUND',
       });
     }
-    // Members can always leave by themselves.
-    if (!req.currentUser._id.equals(userId)) {
+    // Members can always leave by themselves. Removing someone else requires an
+    // exclusion approved by the majority.
+    const leaving = req.currentUser._id.equals(userId);
+    if (!leaving && !(await isExclusionApproved(group, userId))) {
       throw createError(403, 'Not enough votes to exclude this user', {
         code: 'EXCLUSION_NOT_ALLOWED',
       });
