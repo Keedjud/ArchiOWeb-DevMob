@@ -7,11 +7,12 @@ import {
   findOrFail,
   isObjectId,
   loadFromParams,
+  requireIds,
 } from '../middlewares/validation.js';
 import Group from '../models/group.js';
 import User from '../models/user.js';
 import { toGroup } from '../serializers.js';
-import { requireMember } from '../services/groups.js';
+import { isMember, requireMember } from '../services/groups.js';
 
 const router = express.Router();
 
@@ -103,5 +104,27 @@ router.put('/:id', loadFromParams(Group), async function (req, res) {
 
   res.send(await toGroup(group));
 });
+
+// Adds a user to a group.
+router.post(
+  '/:id/members',
+  loadFromParams(Group),
+  requireIds('userId'),
+  async function (req, res) {
+    const group = req.loaded;
+    requireMember(group, req.currentUser);
+
+    const user = await findOrFail(User, req.body.userId);
+    if (isMember(group, user._id)) {
+      throw createError(409, 'This user is already a member of the group', {
+        code: 'ALREADY_A_MEMBER',
+      });
+    }
+    group.members.push(user._id);
+    await group.save();
+
+    res.status(201).send(await toGroup(group));
+  },
+);
 
 export default router;
