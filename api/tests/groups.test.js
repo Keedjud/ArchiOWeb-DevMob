@@ -274,4 +274,72 @@ describe('GET /api/v1/groups/:id', function () {
   });
 });
 
+describe('PUT /api/v1/groups/:id', function () {
+  let group;
+  beforeEach(async function () {
+    group = await createGroup([marie, bob, zoe]);
+  });
+
+  it('should rename the group', async function () {
+    const res = await supertest(app)
+      .put(`/api/v1/groups/${group.id}`)
+      .set('Authorization', bearer(bob))
+      .send({ name: 'Best friends' })
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body, {
+      id: group.id,
+      name: 'Best friends',
+      members: membersJson(marie, bob, zoe),
+      exclusions: [],
+    });
+    const stored = await Group.findById(group.id);
+    assert.equal(stored.name, 'Best friends');
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).put(`/api/v1/groups/${group.id}`).expect(401);
+  });
+
+  it('should respond 403 if the user is not a member', async function () {
+    const res = await supertest(app)
+      .put(`/api/v1/groups/${group.id}`)
+      .set('Authorization', bearer(stranger))
+      .send({ name: 'Hacked' })
+      .expect(403);
+
+    assert.equal(res.body.code, 'NOT_A_MEMBER');
+  });
+
+  it('should respond 404 if the group does not exist', async function () {
+    await supertest(app)
+      .put(`/api/v1/groups/${new mongoose.Types.ObjectId()}`)
+      .set('Authorization', bearer(marie))
+      .send({ name: 'Best friends' })
+      .expect(404);
+  });
+
+  it('should respond 409 if the name is taken', async function () {
+    const other = await createGroup([marie, bob, zoe]);
+    const res = await supertest(app)
+      .put(`/api/v1/groups/${group.id}`)
+      .set('Authorization', bearer(marie))
+      .send({ name: other.name })
+      .expect(409);
+
+    assert.equal(res.body.code, 'ALREADY_EXISTS');
+  });
+
+  it('should respond 422 without a name', async function () {
+    const res = await supertest(app)
+      .put(`/api/v1/groups/${group.id}`)
+      .set('Authorization', bearer(marie))
+      .send({})
+      .expect(422);
+
+    assert.deepEqual(Object.keys(res.body.errors), ['name']);
+  });
+});
+
 after(() => mongoose.disconnect());
