@@ -342,4 +342,74 @@ describe('PUT /api/v1/groups/:id', function () {
   });
 });
 
+describe('POST /api/v1/groups/:id/members', function () {
+  let group;
+  beforeEach(async function () {
+    group = await createGroup([marie, bob, zoe]);
+  });
+
+  it('should add a member', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/groups/${group.id}/members`)
+      .set('Authorization', bearer(marie))
+      .send({ userId: stranger.id })
+      .expect(201)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body.members, membersJson(marie, bob, zoe, stranger));
+    const stored = await Group.findById(group.id);
+    assert.equal(stored.members.length, 4);
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).post(`/api/v1/groups/${group.id}/members`).expect(401);
+  });
+
+  it('should respond 403 if the authenticated user is not a member', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/groups/${group.id}/members`)
+      .set('Authorization', bearer(stranger))
+      .send({ userId: stranger.id })
+      .expect(403);
+
+    assert.equal(res.body.code, 'NOT_A_MEMBER');
+  });
+
+  it('should respond 404 if the group does not exist', async function () {
+    await supertest(app)
+      .post(`/api/v1/groups/${new mongoose.Types.ObjectId()}/members`)
+      .set('Authorization', bearer(marie))
+      .send({ userId: stranger.id })
+      .expect(404);
+  });
+
+  it('should respond 404 if the user does not exist', async function () {
+    await supertest(app)
+      .post(`/api/v1/groups/${group.id}/members`)
+      .set('Authorization', bearer(marie))
+      .send({ userId: new mongoose.Types.ObjectId() })
+      .expect(404);
+  });
+
+  it('should respond 409 if the user is already a member', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/groups/${group.id}/members`)
+      .set('Authorization', bearer(marie))
+      .send({ userId: bob.id })
+      .expect(409);
+
+    assert.equal(res.body.code, 'ALREADY_A_MEMBER');
+  });
+
+  it('should respond 422 without a user id', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/groups/${group.id}/members`)
+      .set('Authorization', bearer(marie))
+      .send({})
+      .expect(422);
+
+    assert.deepEqual(Object.keys(res.body.errors), ['userId']);
+  });
+});
+
 after(() => mongoose.disconnect());
