@@ -9,6 +9,15 @@ export function toUserRef(user) {
   };
 }
 
+// `EnemyOfUser` schema: the link as seen by one of its two users.
+export function toEnemyOfUser(enemy, user) {
+  const other = enemy.user1._id.equals(user._id) ? enemy.user2 : enemy.user1;
+  return {
+    enemyId: enemy.id,
+    ...toUserRef(other),
+  };
+}
+
 // `Enemy` schema.
 export function toEnemy(enemy) {
   return {

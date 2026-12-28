@@ -3,7 +3,9 @@ import createError from 'http-errors';
 
 import { authenticate } from '../middlewares/auth.js';
 import { loadFromParams } from '../middlewares/validation.js';
+import Enemy from '../models/enemy.js';
 import User from '../models/user.js';
+import { toEnemyOfUser } from '../serializers.js';
 
 const router = express.Router();
 
@@ -56,6 +58,24 @@ router.put(
     await user.save();
 
     res.send(user);
+  },
+);
+
+// Lists the enemies of the authenticated user.
+router.get(
+  '/:id/enemies',
+  authenticate,
+  loadFromParams(User),
+  requireSelf,
+  async function (req, res) {
+    const user = req.loaded;
+    const enemies = await Enemy.find({
+      $or: [{ user1: user.id }, { user2: user.id }],
+    })
+      .sort('createdAt')
+      .populate(['user1', 'user2']);
+
+    res.send(enemies.map((enemy) => toEnemyOfUser(enemy, user)));
   },
 );
 
