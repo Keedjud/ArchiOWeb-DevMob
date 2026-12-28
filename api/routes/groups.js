@@ -12,7 +12,7 @@ import {
 import Group from '../models/group.js';
 import User from '../models/user.js';
 import { toGroup } from '../serializers.js';
-import { isMember, requireMember } from '../services/groups.js';
+import { isMember, removeMember, requireMember } from '../services/groups.js';
 
 const router = express.Router();
 
@@ -124,6 +124,35 @@ router.post(
     await group.save();
 
     res.status(201).send(await toGroup(group));
+  },
+);
+
+// Removes a member from a group. Responds 200 with the group, or 204 if the
+// group was deleted because it had fewer than 3 members left.
+router.delete(
+  '/:id/members/:userId',
+  loadFromParams(User, 'userId'),
+  loadFromParams(Group),
+  async function (req, res) {
+    const group = req.loaded;
+    const { userId } = req.params;
+    if (!isMember(group, userId)) {
+      throw createError(404, 'This user is not a member of the group', {
+        code: 'NOT_FOUND',
+      });
+    }
+    // Members can always leave by themselves.
+    if (!req.currentUser._id.equals(userId)) {
+      throw createError(403, 'Not enough votes to exclude this user', {
+        code: 'EXCLUSION_NOT_ALLOWED',
+      });
+    }
+
+    const updated = await removeMember(group, userId);
+    if (!updated) {
+      return res.sendStatus(204);
+    }
+    res.send(await toGroup(updated));
   },
 );
 

@@ -412,4 +412,69 @@ describe('POST /api/v1/groups/:id/members', function () {
   });
 });
 
+describe('DELETE /api/v1/groups/:id/members/:userId', function () {
+  let group;
+  beforeEach(async function () {
+    group = await createGroup([marie, bob, zoe, stranger]);
+  });
+
+  it('should let a member leave the group', async function () {
+    const res = await supertest(app)
+      .delete(`/api/v1/groups/${group.id}/members/${bob.id}`)
+      .set('Authorization', bearer(bob))
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body, {
+      id: group.id,
+      name: group.name,
+      members: membersJson(marie, zoe, stranger),
+      exclusions: [],
+    });
+  });
+
+  it('should respond 204 if the group is deleted', async function () {
+    const small = await createGroup([marie, bob, zoe]);
+    await supertest(app)
+      .delete(`/api/v1/groups/${small.id}/members/${bob.id}`)
+      .set('Authorization', bearer(bob))
+      .expect(204);
+
+    assert.equal(await Group.findById(small.id), null);
+  });
+
+  it('should respond 400 if the user id is malformed', async function () {
+    const res = await supertest(app)
+      .delete(`/api/v1/groups/${group.id}/members/abc`)
+      .set('Authorization', bearer(bob))
+      .expect(400);
+
+    assert.equal(res.body.code, 'INVALID_VALUE');
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app)
+      .delete(`/api/v1/groups/${group.id}/members/${bob.id}`)
+      .expect(401);
+  });
+
+  it('should respond 403 for another member without an exclusion', async function () {
+    const res = await supertest(app)
+      .delete(`/api/v1/groups/${group.id}/members/${bob.id}`)
+      .set('Authorization', bearer(marie))
+      .expect(403);
+
+    assert.equal(res.body.code, 'EXCLUSION_NOT_ALLOWED');
+    assert.equal((await Group.findById(group.id)).members.length, 4);
+  });
+
+  it('should respond 404 if the user is not a member', async function () {
+    const outsider = await createUser();
+    await supertest(app)
+      .delete(`/api/v1/groups/${group.id}/members/${outsider.id}`)
+      .set('Authorization', bearer(outsider))
+      .expect(404);
+  });
+});
+
 after(() => mongoose.disconnect());
