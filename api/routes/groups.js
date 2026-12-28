@@ -11,6 +11,7 @@ import {
 import Group from '../models/group.js';
 import User from '../models/user.js';
 import { toGroup } from '../serializers.js';
+import { requireMember } from '../services/groups.js';
 
 const router = express.Router();
 
@@ -90,6 +91,17 @@ router.get('/:id', loadFromParams(Group), async function (req, res) {
   }
 
   res.send(await toGroup(req.loaded, include));
+});
+
+// Renames a group.
+router.put('/:id', loadFromParams(Group), async function (req, res) {
+  const group = req.loaded;
+  requireMember(group, req.currentUser);
+
+  group.name = req.body?.name;
+  await group.save();
+
+  res.send(await toGroup(group));
 });
 
 export default router;
