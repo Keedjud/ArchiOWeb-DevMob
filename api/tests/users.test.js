@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import supertest from 'supertest';
 
 import app from '../app.js';
+import Enemy from '../models/enemy.js';
 import RevokedToken from '../models/revoked-token.js';
 import User from '../models/user.js';
 import { createUser } from './factories.js';
@@ -258,6 +259,79 @@ describe('PUT /api/v1/users/:id', function () {
       .expect(422);
 
     assert.deepEqual(Object.keys(res.body.errors), ['username']);
+  });
+});
+
+describe('GET /api/v1/users/:id/enemies', function () {
+  let user;
+  let bob;
+  let zoe;
+  beforeEach(async function () {
+    [user, bob, zoe] = await Promise.all([
+      createUser(),
+      createUser(),
+      createUser(),
+    ]);
+  });
+
+  it('should list the enemies of the user, on either side of the link', async function () {
+    const withBob = await Enemy.create({
+      user1: user.id,
+      user2: bob.id,
+    });
+    const withZoe = await Enemy.create({
+      user1: zoe.id,
+      user2: user.id,
+    });
+    // A link between two other users must not be listed.
+    await Enemy.create({
+      user1: bob.id,
+      user2: zoe.id,
+    });
+    const res = await supertest(app)
+      .get(`/api/v1/users/${user.id}/enemies`)
+      .set('Authorization', bearer(user))
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    const byUsername = (a, b) => a.username.localeCompare(b.username);
+    assert.deepEqual(
+      res.body.sort(byUsername),
+      [
+        {
+          enemyId: withBob.id,
+          userId: bob.id,
+          username: bob.username,
+        },
+        {
+          enemyId: withZoe.id,
+          userId: zoe.id,
+          username: zoe.username,
+        },
+      ].sort(byUsername),
+    );
+  });
+
+  it('should return an empty list without enemies', async function () {
+    const res = await supertest(app)
+      .get(`/api/v1/users/${user.id}/enemies`)
+      .set('Authorization', bearer(user))
+      .expect(200);
+
+    assert.deepEqual(res.body, []);
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).get(`/api/v1/users/${user.id}/enemies`).expect(401);
+  });
+
+  it('should respond 403 for the enemies of someone else', async function () {
+    const res = await supertest(app)
+      .get(`/api/v1/users/${bob.id}/enemies`)
+      .set('Authorization', bearer(user))
+      .expect(403);
+
+    assert.equal(res.body.code, 'USER_MISMATCH');
   });
 });
 
