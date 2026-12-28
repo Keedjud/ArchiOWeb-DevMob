@@ -138,4 +138,73 @@ describe('POST /api/v1/exclusions', function () {
   });
 });
 
+describe('POST /api/v1/exclusions/:id/votes', function () {
+  let exclusion;
+  beforeEach(async function () {
+    exclusion = await Exclusion.create({
+      group: group.id,
+      excluded: bob.id,
+      votes: [marie.id],
+    });
+  });
+
+  it('should add the vote of the user', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/exclusions/${exclusion.id}/votes`)
+      .set('Authorization', bearer(zoe))
+      .expect(201)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(
+      res.body.votes,
+      [marie, zoe].map(({ id, username }) => ({
+        userId: id,
+        username,
+      })),
+    );
+    const stored = await Exclusion.findById(exclusion.id);
+    assert.equal(stored.votes.length, 2);
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app)
+      .post(`/api/v1/exclusions/${exclusion.id}/votes`)
+      .expect(401);
+  });
+
+  it('should respond 403 if the user is not a member', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/exclusions/${exclusion.id}/votes`)
+      .set('Authorization', bearer(stranger))
+      .expect(403);
+
+    assert.equal(res.body.code, 'NOT_A_MEMBER');
+  });
+
+  it('should respond 404 if the exclusion does not exist', async function () {
+    await supertest(app)
+      .post(`/api/v1/exclusions/${new mongoose.Types.ObjectId()}/votes`)
+      .set('Authorization', bearer(zoe))
+      .expect(404);
+  });
+
+  it('should respond 409 if the user has already voted', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/exclusions/${exclusion.id}/votes`)
+      .set('Authorization', bearer(marie))
+      .expect(409);
+
+    assert.equal(res.body.code, 'ALREADY_VOTED');
+  });
+
+  it('should respond 422 for your own exclusion', async function () {
+    const res = await supertest(app)
+      .post(`/api/v1/exclusions/${exclusion.id}/votes`)
+      .set('Authorization', bearer(bob))
+      .expect(422);
+
+    assert.equal(res.body.code, 'OWN_EXCLUSION');
+  });
+});
+
 after(() => mongoose.disconnect());
