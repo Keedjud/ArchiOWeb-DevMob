@@ -185,4 +185,80 @@ describe('GET /api/v1/users/:id', function () {
   });
 });
 
+describe('PUT /api/v1/users/:id', function () {
+  let user;
+  let other;
+  beforeEach(async function () {
+    [user, other] = await Promise.all([createUser(), createUser()]);
+  });
+
+  it('should change the username and the password', async function () {
+    const res = await supertest(app)
+      .put(`/api/v1/users/${user.id}`)
+      .set('Authorization', bearer(user))
+      .send({
+        username: 'renamed',
+        password: 'new-password',
+      })
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body, {
+      id: user.id,
+      username: 'renamed',
+      createdAt: user.createdAt.toISOString(),
+    });
+    const stored = await User.findById(user.id);
+    assert.equal(stored.username, 'renamed');
+    assert.equal(await stored.checkPassword('new-password'), true);
+  });
+
+  it('should keep the password if only the username changes', async function () {
+    await supertest(app)
+      .put(`/api/v1/users/${user.id}`)
+      .set('Authorization', bearer(user))
+      .send({ username: 'renamed' })
+      .expect(200);
+
+    const stored = await User.findById(user.id);
+    assert.equal(stored.password, user.password);
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).put(`/api/v1/users/${user.id}`).expect(401);
+  });
+
+  it('should respond 403 for the account of someone else', async function () {
+    const res = await supertest(app)
+      .put(`/api/v1/users/${other.id}`)
+      .set('Authorization', bearer(user))
+      .send({ username: 'hacked' })
+      .expect(403);
+
+    assert.equal(res.body.code, 'USER_MISMATCH');
+    const stored = await User.findById(other.id);
+    assert.equal(stored.username, other.username);
+  });
+
+  it('should respond 409 if the username is taken', async function () {
+    const res = await supertest(app)
+      .put(`/api/v1/users/${user.id}`)
+      .set('Authorization', bearer(user))
+      .send({ username: other.username })
+      .expect(409);
+
+    assert.equal(res.body.code, 'ALREADY_EXISTS');
+  });
+
+  it('should respond 422 if the username is too short', async function () {
+    const res = await supertest(app)
+      .put(`/api/v1/users/${user.id}`)
+      .set('Authorization', bearer(user))
+      .send({ username: 'ab' })
+      .expect(422);
+
+    assert.deepEqual(Object.keys(res.body.errors), ['username']);
+  });
+});
+
 after(() => mongoose.disconnect());
