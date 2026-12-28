@@ -5,7 +5,9 @@ import createError from 'http-errors';
 import jwt from 'jsonwebtoken';
 
 import { jwtLifetime, jwtSecret } from '../config.js';
+import { authenticate } from '../middlewares/auth.js';
 import { validationError } from '../middlewares/errors.js';
+import RevokedToken from '../models/revoked-token.js';
 import User from '../models/user.js';
 
 const router = express.Router();
@@ -38,6 +40,18 @@ router.post('/login', async function (req, res) {
     jwtid: randomUUID(),
   });
   res.send({ token });
+});
+
+// Revokes the token of the request: it is refused from now on.
+router.get('/logout', authenticate, async function (req, res) {
+  const { jti, exp } = req.tokenPayload;
+  await RevokedToken.create({
+    jti,
+    // `exp` is in seconds, a Date is in milliseconds.
+    expiresAt: new Date(exp * 1000),
+  });
+
+  res.sendStatus(204);
 });
 
 export default router;
