@@ -1,9 +1,28 @@
 import createError from 'http-errors';
 
+import { validationError } from './errors.js';
+
 // A MongoDB id is written as 24 hexadecimal characters.
 // (mongoose.isValidObjectId also accepts any 12-character string.)
 export function isObjectId(value) {
   return typeof value === 'string' && /^[0-9a-f]{24}$/i.test(value);
+}
+
+// Responds 422 unless each of these fields of the body is a valid id.
+//
+//   router.post('/', authenticate, requireIds('userId'), handler);
+export function requireIds(...fields) {
+  return function (req, res, next) {
+    const invalid = fields.filter((field) => !isObjectId(req.body?.[field]));
+    if (invalid.length > 0) {
+      throw validationError(
+        Object.fromEntries(
+          invalid.map((field) => [field, `${field} must be a valid id`]),
+        ),
+      );
+    }
+    next();
+  };
 }
 
 // Finds a document by its id, or fails with a 404.

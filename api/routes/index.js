@@ -2,6 +2,7 @@ import express from 'express';
 
 import packageInfo from '../package.json' with { type: 'json' };
 import authRouter from './auth.js';
+import enemiesRouter from './enemies.js';
 import usersRouter from './users.js';
 
 const router = express.Router();
@@ -12,6 +13,7 @@ router.get('/', function (req, res) {
 });
 
 router.use('/', authRouter);
+router.use('/enemies', enemiesRouter);
 router.use('/users', usersRouter);
 
 export default router;
