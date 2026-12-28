@@ -8,6 +8,15 @@ export function notFound(req, res, next) {
   next(createError(404, 'Not Found', { code: 'NOT_FOUND' }));
 }
 
+// Creates the 422 error of a body that is checked by hand, with the same shape
+// as a failed Mongoose validation. `errors` maps each field to its message.
+export function validationError(errors) {
+  return createError(422, 'The request contains invalid data', {
+    code: 'VALIDATION_FAILED',
+    errors,
+  });
+}
+
 // Turns any error into a JSON response with the shape of the `Error` schema
 // of the API documentation: `{ code?, message }`.
 // Express recognises an error handler by its 4 arguments, so `next` stays.
@@ -67,6 +76,9 @@ export function toResponse(err) {
     };
     if (typeof err.code === 'string') {
       body.code = err.code;
+    }
+    if (err.errors) {
+      body.errors = err.errors;
     }
     return { status, body };
   }

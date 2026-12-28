@@ -1,6 +1,7 @@
 import express from 'express';
 
 import packageInfo from '../package.json' with { type: 'json' };
+import authRouter from './auth.js';
 import usersRouter from './users.js';
 
 const router = express.Router();
@@ -10,6 +11,7 @@ router.get('/', function (req, res) {
   res.send({ name: 'BOMB API', version: packageInfo.version });
 });
 
+router.use('/', authRouter);
 router.use('/users', usersRouter);
 
 export default router;
