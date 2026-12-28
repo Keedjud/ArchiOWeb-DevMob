@@ -7,8 +7,9 @@ import supertest from 'supertest';
 
 import app from '../app.js';
 import { jwtSecret } from '../config.js';
+import RevokedToken from '../models/revoked-token.js';
 import { createUser } from './factories.js';
-import { cleanUpDatabase } from './utils.js';
+import { bearer, cleanUpDatabase } from './utils.js';
 
 beforeEach(cleanUpDatabase);
 
@@ -72,6 +73,37 @@ describe('POST /api/v1/login', function () {
         password: 'The password is required',
       },
     });
+  });
+});
+
+describe('GET /api/v1/logout', function () {
+  it('should revoke the token', async function () {
+    const user = await createUser();
+    const authorization = bearer(user, { jwtid: 'token-id' });
+    await supertest(app)
+      .get('/api/v1/logout')
+      .set('Authorization', authorization)
+      .expect(204);
+
+    const { exp } = jwt.decode(authorization.replace('Bearer ', ''));
+    const revoked = await RevokedToken.findOne({ jti: 'token-id' });
+    assert.equal(revoked.expiresAt.getTime(), exp * 1000);
+  });
+
+  it('should respond 401 with a token that is already revoked', async function () {
+    const user = await createUser();
+    await RevokedToken.create({
+      jti: 'token-id',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    await supertest(app)
+      .get('/api/v1/logout')
+      .set('Authorization', bearer(user, { jwtid: 'token-id' }))
+      .expect(401);
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).get('/api/v1/logout').expect(401);
   });
 });
 
