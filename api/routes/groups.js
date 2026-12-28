@@ -3,7 +3,7 @@ import createError from 'http-errors';
 
 import { authenticate } from '../middlewares/auth.js';
 import { validationError } from '../middlewares/errors.js';
-import { isObjectId } from '../middlewares/validation.js';
+import { findOrFail, isObjectId } from '../middlewares/validation.js';
 import Group from '../models/group.js';
 import User from '../models/user.js';
 import { toGroup } from '../serializers.js';
@@ -45,6 +45,35 @@ router.post('/', async function (req, res) {
     .status(201)
     .set('Location', `/api/v1/groups/${group.id}`)
     .send(await toGroup(group));
+});
+
+// Lists the groups with their number of members. `?user=` keeps only the groups
+// of this user.
+router.get('/', async function (req, res) {
+  const filter = {};
+  if (req.query.user !== undefined) {
+    if (!isObjectId(req.query.user)) {
+      throw createError(400, 'Invalid value for user', {
+        code: 'INVALID_VALUE',
+      });
+    }
+    const user = await findOrFail(User, req.query.user);
+    filter.members = user._id;
+  }
+
+  const groups = await Group.aggregate([
+    { $match: filter },
+    { $sort: { name: 1 } },
+    {
+      $project: {
+        _id: 0,
+        id: { $toString: '$_id' },
+        name: 1,
+        memberCount: { $size: '$members' },
+      },
+    },
+  ]);
+  res.send(groups);
 });
 
 export default router;

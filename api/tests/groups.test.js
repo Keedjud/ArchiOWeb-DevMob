@@ -138,4 +138,66 @@ describe('POST /api/v1/groups', function () {
   });
 });
 
+describe('GET /api/v1/groups', function () {
+  let friends;
+  let rivals;
+  beforeEach(async function () {
+    friends = await createGroup([marie, bob, zoe], { name: 'Friends' });
+    rivals = await createGroup([marie, bob, zoe, stranger], { name: 'Rivals' });
+  });
+
+  it('should list the groups with their number of members', async function () {
+    const res = await supertest(app)
+      .get('/api/v1/groups')
+      .set('Authorization', bearer(marie))
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body, [
+      {
+        id: friends.id,
+        name: 'Friends',
+        memberCount: 3,
+      },
+      {
+        id: rivals.id,
+        name: 'Rivals',
+        memberCount: 4,
+      },
+    ]);
+  });
+
+  it('should list only the groups of a user', async function () {
+    const res = await supertest(app)
+      .get(`/api/v1/groups?user=${stranger.id}`)
+      .set('Authorization', bearer(marie))
+      .expect(200);
+
+    assert.deepEqual(
+      res.body.map((group) => group.name),
+      ['Rivals'],
+    );
+  });
+
+  it('should respond 400 if the user id is malformed', async function () {
+    const res = await supertest(app)
+      .get('/api/v1/groups?user=abc')
+      .set('Authorization', bearer(marie))
+      .expect(400);
+
+    assert.equal(res.body.code, 'INVALID_VALUE');
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).get('/api/v1/groups').expect(401);
+  });
+
+  it('should respond 404 if the user does not exist', async function () {
+    await supertest(app)
+      .get(`/api/v1/groups?user=${new mongoose.Types.ObjectId()}`)
+      .set('Authorization', bearer(marie))
+      .expect(404);
+  });
+});
+
 after(() => mongoose.disconnect());
