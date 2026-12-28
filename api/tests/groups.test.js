@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import supertest from 'supertest';
 
 import app from '../app.js';
+import Exclusion from '../models/exclusion.js';
 import Group from '../models/group.js';
 import { createGroup, createUser } from './factories.js';
 import { bearer, cleanUpDatabase } from './utils.js';
@@ -195,6 +196,79 @@ describe('GET /api/v1/groups', function () {
   it('should respond 404 if the user does not exist', async function () {
     await supertest(app)
       .get(`/api/v1/groups?user=${new mongoose.Types.ObjectId()}`)
+      .set('Authorization', bearer(marie))
+      .expect(404);
+  });
+});
+
+describe('GET /api/v1/groups/:id', function () {
+  let group;
+  beforeEach(async function () {
+    group = await createGroup([marie, bob, zoe]);
+  });
+
+  it('should return the id and the name of a group', async function () {
+    const res = await supertest(app)
+      .get(`/api/v1/groups/${group.id}`)
+      .set('Authorization', bearer(marie))
+      .expect(200)
+      .expect('Content-Type', /^application\/json/);
+
+    assert.deepEqual(res.body, {
+      id: group.id,
+      name: group.name,
+    });
+  });
+
+  it('should include the members and the exclusions', async function () {
+    const exclusion = await Exclusion.create({
+      group: group.id,
+      excluded: bob.id,
+      votes: [marie.id],
+    });
+    const res = await supertest(app)
+      .get(`/api/v1/groups/${group.id}?include=members,exclusions`)
+      .set('Authorization', bearer(marie))
+      .expect(200);
+
+    assert.deepEqual(res.body, {
+      id: group.id,
+      name: group.name,
+      members: membersJson(marie, bob, zoe),
+      exclusions: [
+        {
+          id: exclusion.id,
+          groupId: group.id,
+          userId: bob.id,
+          username: bob.username,
+          votes: [
+            {
+              userId: marie.id,
+              username: marie.username,
+            },
+          ],
+          createdAt: exclusion.createdAt.toISOString(),
+        },
+      ],
+    });
+  });
+
+  it('should respond 400 if include is unknown', async function () {
+    const res = await supertest(app)
+      .get(`/api/v1/groups/${group.id}?include=bombs`)
+      .set('Authorization', bearer(marie))
+      .expect(400);
+
+    assert.equal(res.body.code, 'INVALID_VALUE');
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).get(`/api/v1/groups/${group.id}`).expect(401);
+  });
+
+  it('should respond 404 if the group does not exist', async function () {
+    await supertest(app)
+      .get(`/api/v1/groups/${new mongoose.Types.ObjectId()}`)
       .set('Authorization', bearer(marie))
       .expect(404);
   });

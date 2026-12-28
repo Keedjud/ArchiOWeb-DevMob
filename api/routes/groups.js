@@ -3,7 +3,11 @@ import createError from 'http-errors';
 
 import { authenticate } from '../middlewares/auth.js';
 import { validationError } from '../middlewares/errors.js';
-import { findOrFail, isObjectId } from '../middlewares/validation.js';
+import {
+  findOrFail,
+  isObjectId,
+  loadFromParams,
+} from '../middlewares/validation.js';
 import Group from '../models/group.js';
 import User from '../models/user.js';
 import { toGroup } from '../serializers.js';
@@ -74,6 +78,18 @@ router.get('/', async function (req, res) {
     },
   ]);
   res.send(groups);
+});
+
+// Returns a group. `?include=members,exclusions` adds the related data.
+router.get('/:id', loadFromParams(Group), async function (req, res) {
+  const include = req.query.include ? String(req.query.include).split(',') : [];
+  if (!include.every((name) => ['members', 'exclusions'].includes(name))) {
+    throw createError(400, 'Invalid value for include', {
+      code: 'INVALID_VALUE',
+    });
+  }
+
+  res.send(await toGroup(req.loaded, include));
 });
 
 export default router;
