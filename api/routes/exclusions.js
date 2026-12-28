@@ -2,7 +2,11 @@ import express from 'express';
 import createError from 'http-errors';
 
 import { authenticate } from '../middlewares/auth.js';
-import { findOrFail, requireIds } from '../middlewares/validation.js';
+import {
+  findOrFail,
+  loadFromParams,
+  requireIds,
+} from '../middlewares/validation.js';
 import Exclusion from '../models/exclusion.js';
 import Group from '../models/group.js';
 import User from '../models/user.js';
@@ -53,6 +57,25 @@ router.post('/', requireIds('groupId', 'userId'), async function (req, res) {
     excluded: excluded.id,
     votes: [req.currentUser.id],
   });
+  await exclusion.populate(['excluded', 'votes']);
+
+  res.status(201).send(toExclusion(exclusion));
+});
+
+// Adds the vote of the authenticated user to an exclusion.
+router.post('/:id/votes', loadFromParams(Exclusion), async function (req, res) {
+  const exclusion = req.loaded;
+  const user = req.currentUser;
+  requireMember(await findOrFail(Group, exclusion.group), user);
+  refuseOwnExclusion(user, exclusion.excluded);
+  if (exclusion.votes.some((vote) => vote.equals(user._id))) {
+    throw createError(409, 'You have already voted in this exclusion', {
+      code: 'ALREADY_VOTED',
+    });
+  }
+
+  exclusion.votes.push(user._id);
+  await exclusion.save();
   await exclusion.populate(['excluded', 'votes']);
 
   res.status(201).send(toExclusion(exclusion));
