@@ -94,4 +94,54 @@ describe('POST /api/v1/enemies', function () {
   });
 });
 
+describe('DELETE /api/v1/enemies/:id', function () {
+  let enemy;
+  beforeEach(async function () {
+    enemy = await Enemy.create({
+      user1: user.id,
+      user2: other.id,
+    });
+  });
+
+  it('should delete the link for its first user', async function () {
+    await supertest(app)
+      .delete(`/api/v1/enemies/${enemy.id}`)
+      .set('Authorization', bearer(user))
+      .expect(204);
+
+    assert.equal(await Enemy.countDocuments(), 0);
+  });
+
+  it('should delete the link for its second user', async function () {
+    await supertest(app)
+      .delete(`/api/v1/enemies/${enemy.id}`)
+      .set('Authorization', bearer(other))
+      .expect(204);
+
+    assert.equal(await Enemy.countDocuments(), 0);
+  });
+
+  it('should respond 401 without a token', async function () {
+    await supertest(app).delete(`/api/v1/enemies/${enemy.id}`).expect(401);
+  });
+
+  it('should respond 403 for the link of other users', async function () {
+    const stranger = await createUser();
+    const res = await supertest(app)
+      .delete(`/api/v1/enemies/${enemy.id}`)
+      .set('Authorization', bearer(stranger))
+      .expect(403);
+
+    assert.equal(res.body.code, 'NOT_PART_OF_LINK');
+    assert.equal(await Enemy.countDocuments(), 1);
+  });
+
+  it('should respond 404 if the link does not exist', async function () {
+    await supertest(app)
+      .delete(`/api/v1/enemies/${new mongoose.Types.ObjectId()}`)
+      .set('Authorization', bearer(user))
+      .expect(404);
+  });
+});
+
 after(() => mongoose.disconnect());
